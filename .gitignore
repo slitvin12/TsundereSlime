@@ -1,0 +1,18 @@
+# Build output
+bin/
+obj/
+*.dll
+*.user
+.vs/
+.idea/
+
+# Heavy raw captures & showcase video (web trailer lives in docs/media/)
+showcase/
+
+# Logs & temp
+*.log
+*.tmp
+__pycache__/
+*.pyc
+Thumbs.db
+.DS_Store

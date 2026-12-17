@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Tsundere Slime — мод для Slime Rancher 2</title>
+  <meta name="description" content="Цундере-слайм, Сияющая форма, 22 ларго, физика локонов, 24 анимации и японская/русская озвучка ElevenLabs для Slime Rancher 2.">
+  <meta name="theme-color" content="#2d1942">
+  <meta property="og:title" content="Tsundere Slime • Slime Rancher 2">
+  <meta property="og:description" content="Новый слайм с характером, Сияющей формой, 22 ларго, 24 танцами и озвучкой ElevenLabs. Скачайте бесплатный мод v4.0.0.">
+  <meta property="og:image" content="https://slitvin12.github.io/TsundereSlime/media/share.png">
+  <meta property="og:image:alt" content="Tsundere Slime — Цундере-слайм, Сияющая форма и Ларго">
+  <meta property="og:url" content="https://slitvin12.github.io/TsundereSlime/">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://slitvin12.github.io/TsundereSlime/">
+  <link rel="icon" href="media/favicon.png" type="image/png">
+  <link rel="preload" href="media/nunito.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="media/sunset.webp" as="image">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="responsive.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+<svg width="0" height="0" class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v3a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-3"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 5q0-2 2-1l12 7q2 1 0 2L8 20q-2 1-2-1z" fill="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="5"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><circle cx="12" cy="10" r="3"/><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/></symbol>
+  <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .7a11.5 11.5 0 0 0-3.64 22.42c.57.11.78-.25.78-.55v-2.16c-3.2.69-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.69.08-.69 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.69 1.25 3.35.96.1-.75.4-1.25.73-1.54-2.56-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.12-3.05 0 0 .96-.31 3.16 1.18a11.15 11.15 0 0 1 5.76 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.24 2.76.12 3.05.73.81 1.18 1.83 1.18 3.09 0 4.42-2.69 5.39-5.24 5.68.41.36.78 1.06.78 2.13v3.17c0 .31.2.67.79.55A11.5 11.5 0 0 0 12 .7Z"/></symbol>
+  <symbol id="i-star" viewBox="0 0 32 32"><path fill="currentColor" stroke="none" d="M16 0Q18 14 32 16Q18 18 16 32Q14 18 0 16Q14 14 16 0"/></symbol>
+</svg>
+<a class="skip" href="#guide" data-en="Skip to the showcase">К возможностям мода</a>
+<header>
+  <a class="author" href="https://github.com/slitvin12"><img src="media/icon-tsundere.webp" width="45" height="45" alt="">slitvin12</a>
+  <nav aria-label="Разделы" data-label="Navigation">
+    <a data-en="Showcase" href="#guide">Особенности</a>
+    <a data-en="Trailer" href="#trailer">Трейлер</a>
+    <a data-en="Install" href="#install">Установка</a>
+  </nav>
+  <div class="tools">
+    <a href="?lang=en" id="language" lang="en" aria-label="English">EN</a>
+    <a href="https://github.com/slitvin12/TsundereSlime" aria-label="GitHub" class="repo"><svg class="ico " aria-hidden="true"><use href="#i-github"/></svg><span>GitHub</span></a>
+    <button type="button" class="menu" aria-label="Меню" data-label="Menu" aria-expanded="false"><i></i><i></i><i></i></button>
+  </div>
+</header>
+<main>
+<section class="hero" id="home">
+  <div class="scenery"><img src="media/sunset.webp" width="1672" height="940" fetchpriority="high" alt=""></div>
+  <div class="intro">
+    <h1 aria-label="Tsundere Slime"><img src="media/word-tsundere.webp" alt="Tsundere" width="1100" height="260"><img src="media/word-slime.webp" alt="Slime" width="760" height="240"><svg class="ico star1" aria-hidden="true"><use href="#i-star"/></svg><svg class="ico star2" aria-hidden="true"><use href="#i-star"/></svg><svg class="ico star3" aria-hidden="true"><use href="#i-star"/></svg></h1>
+    <p data-en="A sassy tsundere slime with Radiant form, 22 Largos, curl physics and ElevenLabs dub for Slime Rancher 2.">Цундере-слайм с Сияющей формой, 22 ларго, физикой локонов и озвучкой ElevenLabs для Slime Rancher 2.</p>
+    <div class="actions">
+      <a href="https://github.com/slitvin12/TsundereSlime/releases/download/v4.0.0/TsundereSlime-4.0.0-with-CottonForge-0.3.3.zip" class="btn download"><svg class="ico " aria-hidden="true"><use href="#i-download"/></svg><span data-en="Download v4.0.0">Скачать v4.0.0</span></a>
+      <a class="btn watch" href="media/tsundere-4.0.mp4" data-watch><svg class="ico " aria-hidden="true"><use href="#i-play"/></svg><span data-en="Trailer">Трейлер</span><span class="length">0:40</span></a>
+    </div>
+    <div class="subline"><span data-en="Free mod for Windows">Бесплатный мод для Windows</span> <b>•</b> <span data-en="Slime Rancher 2 v1.3.0">Slime Rancher 2 v1.3.0</span></div>
+  </div>
+  <svg class="wave" viewBox="0 0 1440 78" preserveAspectRatio="none" aria-hidden="true"><path d="M0 27C180 80 402 5 654 34S1025 94 1440 11V78H0Z"/></svg>
+  <a href="#guide" aria-label="К обзору" data-label="Explore the mod" class="down"><svg class="ico " aria-hidden="true"><use href="#i-up"/></svg></a>
+</section>
+<section id="guide" class="cream">
+  <div class="wrap">
+    <div class="eyebrow"><svg class="ico " aria-hidden="true"><use href="#i-star"/></svg> <span data-en="Interactive preview">Обзор механик</span> <svg class="ico " aria-hidden="true"><use href="#i-star"/></svg></div>
+    <h2 data-en="Slimepedia">Слаймопедия</h2>
+    <div class="index" role="tablist" aria-label="Разделы" data-label="Sections">
+      <button type="button" role="tab" id="tab-tsundere" data-slime="tsundere" aria-selected="true" tabindex="0" aria-controls="profile" aria-label="Цундере-слайм" data-label="Tsundere Slime"><img src="media/icon-tsundere.webp" alt="" width="90" height="90"></button>
+      <button type="button" role="tab" id="tab-radiant" data-slime="radiant" aria-selected="false" tabindex="-1" aria-controls="profile" aria-label="Сияющий вариант" data-label="Radiant Variant"><img src="media/icon-radiant.webp" alt="" width="90" height="90"></button>
+      <button type="button" role="tab" id="tab-largo" data-slime="largo" aria-selected="false" tabindex="-1" aria-controls="profile" aria-label="22 Ларго" data-label="All 22 Largos"><img src="media/icon-largo.webp" alt="" width="90" height="90"></button>
+      <button type="button" role="tab" id="tab-voice" data-slime="voice" aria-selected="false" tabindex="-1" aria-controls="profile" aria-label="Озвучка и Вакпак" data-label="Dub &amp; Vacpack Chat"><img src="media/icon-voice.webp" alt="" width="90" height="90"></button>
+      <button type="button" role="tab" id="tab-plort" data-slime="plort" aria-selected="false" tabindex="-1" aria-controls="profile" aria-label="Плорт и Слаймопедия" data-label="Plort &amp; Slimepedia"><img src="media/icon-plort.webp" alt="" width="90" height="90"></button>
+    </div>
+    <div id="profile" role="tabpanel" aria-labelledby="tab-tsundere" tabindex="0">
+      <div class="clip">
+        <video id="demo" width="832" height="468" muted playsinline loop preload="none" poster="media/tab-tsundere.webp" aria-label="Цундере-слайм"></video>
+        <button type="button" id="toggle" aria-label="Воспроизвести"><svg class="ico " aria-hidden="true"><use href="#i-play"/></svg></button>
+      </div>
+      <div class="entry" aria-live="polite">
+        <h3 id="name">Цундере-слайм</h3>
+        <p id="tip">Вспыхивает от пристального взгляда, отворачивается на 180°, растрёпывает хвостики от волны СКМ и брезгливо отпинывает овощи. Любимое угощение — кубничка.</p>
+        <div class="home"><svg class="ico " aria-hidden="true"><use href="#i-pin"/></svg><div><strong data-en="Where &amp; how to trigger">Где искать и как работает</strong><span id="habitat">Радужные поля и Звёздный берег (8%)</span></div></div>
+      </div>
+    </div>
+    <p class="extra" data-en="24 procedural dances, 13 Beatrix reactions, Minecraft-style crunchy eating and native .sav persistence compatible with Classic Slimes.">24 процедурные хореографии, 13 реакций на действия Беатрикс, хрустящее поедание в стиле Minecraft и нативное сохранение в `.sav` с полной поддержкой Classic Slimes.</p>
+    <noscript><p><a href="https://github.com/slitvin12/TsundereSlime/blob/main/docs/MANUAL.md">Полное руководство на GitHub</a></p></noscript>
+  </div>
+</section>
+<section id="trailer">
+  <div class="wrap showcase">
+    <div class="island-copy">
+      <div data-en="Update 4.0.0" class="eyebrow">Обновление 4.0.0</div>
+      <h2 data-en="See it in motion">Смотри в движении</h2>
+      <p data-en="Synchronized Idol Trio dances, curl spring physics, JP/RU ElevenLabs dubs, vacpack pocket chat and Largo transformations in 40 seconds.">Синхронный айдол-танец трио, пружинная физика локонов, озвучка ElevenLabs (JP/RU), чат в вакпаке и преображение Ларго в одном 40-секундном ролике.</p>
+      <p data-en="Switch voiceover between Japanese (default) and Russian anytime in the Esc pause menu or config." class="notice">Язык озвучки мгновенно переключается с японского (по умолчанию) на русский прямо в меню паузы Esc.</p>
+    </div>
+    <a href="media/tsundere-4.0.mp4" class="trailer-frame" data-watch aria-label="Смотреть трейлер v4.0.0" data-label="Play the v4.0.0 trailer">
+      <img src="media/trio.webp" width="1280" height="720" alt="" loading="lazy">
+      <span class="play"><svg class="ico " aria-hidden="true"><use href="#i-play"/></svg></span><span class="runtime">0:40</span>
+    </a>
+  </div>
+  <svg class="wave" viewBox="0 0 1440 78" preserveAspectRatio="none" aria-hidden="true"><path d="M0 27C180 80 402 5 654 34S1025 94 1440 11V78H0Z"/></svg>
+</section>
+<section id="install" class="cream">
+  <div class="wrap install-grid">
+    <div>
+      <div data-en="Slime Rancher 2 • Windows" class="eyebrow">Slime Rancher 2 • Windows</div>
+      <h2 data-en="Installation">Установка</h2>
+      <p data-en="Tested with Slime Rancher 2 v1.3.0. The bundle includes CottonForge 0.3.3.">Для Slime Rancher 2 версии 1.3.0. В архив уже входит CottonForge 0.3.3.</p>
+      <a href="https://github.com/slitvin12/TsundereSlime/releases/download/v4.0.0/TsundereSlime-4.0.0-with-CottonForge-0.3.3.zip" class="btn download"><svg class="ico " aria-hidden="true"><use href="#i-download"/></svg><span data-en="Download v4.0.0">Скачать v4.0.0</span></a>
+      <div class="more">ZIP • 39.6 MB <b>·</b> <a data-en="All releases" href="https://github.com/slitvin12/TsundereSlime/releases">Все релизы</a></div>
+    </div>
+    <ol>
+      <li><strong data-en="Back up your saves">Сделай копию сохранений</strong> <p data-en="Copy your save folder and UserData\TsundereSlime if you already played earlier versions.">Скопируй папку сохранений и UserData\TsundereSlime, если играл раньше.</p></li>
+      <li><strong><span data-en="Install">Установи</span> <a href="https://github.com/LavaGang/MelonLoader/releases">MelonLoader 0.7+</a></strong>
+        <p><span data-en="Run the game once to create the">Запусти игру один раз, чтобы появилась папка</span> <code>Mods</code><span data-en=" folder, then close the game.">, затем закрой игру.</span></p>
+      </li>
+      <li><strong data-en="Unzip the bundle into Mods">Распакуй ZIP в папку Mods</strong>
+        <p><code>TsundereSlime.dll</code> <span data-en="and">и</span> <code>CottonLibrary.dll</code> <span data-en="go directly into that folder. Keep just one copy of CottonLibrary.">должны лежать прямо в ней. Оставь только одну версию CottonLibrary.</span></p>
+      </li>
+      <li><strong data-en="Start Slime Rancher 2">Запусти Slime Rancher 2</strong>
+        <p data-en="The mod builds all 22 Largos cleanly via CottonForge. Look for 'Tsundere Slime v4.0.0' in Latest.log.">Мод автоматически соберёт 22 Ларго через CottonForge. В Latest.log появится строка Tsundere Slime v4.0.0.</p>
+      </li>
+    </ol>
+  </div>
+  <div class="wrap faq">
+    <h2 data-en="Frequently asked questions">Частые вопросы</h2>
+    <details><summary data-en="Can I use it together with Classic Slimes?">Совместим ли мод с Classic Slimes?</summary><p data-en="Yes! Both mods run on CottonForge 0.3.3 and support cross-mod Largos (Rad, Quantum, Mosaic, Quicksilver, Glitch), the shared Radiant Slimepedia grid and the 30-slot Plort Market.">Да! Оба мода используют CottonForge 0.3.3, поддерживают кросс-модовые ларго, общую сетку Сияющей Слаймопедии и 30-слотовое табло маркета плортов.</p></details>
+    <details><summary data-en="How do I switch voiceover language or mute memes?">Как переключить язык озвучки?</summary><p data-en="Press Esc during gameplay to find the Tsundere Slime Settings card in the top-right corner, or edit VoiceoverLanguage in UserData\MelonPreferences.cfg.">Открой меню паузы (Esc) и выбери нужный режим в карточке «Цундере-слайм — Настройки» справа сверху (или через MelonPreferences.cfg).</p></details>
+    <details><summary data-en="Why do both the slime and Slimepedia entries save now?">Сохраняются ли слаймы и Слаймопедия после выхода?</summary><p data-en="Yes — v4.0.0 aligns native persistence IDs (Pink.tsundere_slime &amp; RadiantPink.radiant_tsundere_slime), Radiant guards and AttachToLive directly with ClassicSlimes.">Да — в v4.0.0 идентификаторы Слаймопедии (Pink.tsundere_slime и RadiantPink.radiant_tsundere_slime), защита сияющих вариантов и AttachToLive работают по той же нативной схеме, что и в ClassicSlimes.</p></details>
+    <details><summary data-en="What happens if I uninstall the mod?">Что будет при удалении мода?</summary><p data-en="Saving without the mod removes its slimes, largos and plorts from that .sav file. Back up your saves before removing TsundereSlime.dll.">После сохранения без мода его слаймы, ларго и плорты пропадут из файла .sav. Сделай копию сохранений перед удалением TsundereSlime.dll.</p></details>
+    <div class="help-links">
+      <a href="https://github.com/slitvin12/TsundereSlime/blob/main/docs/MANUAL.md"><span data-en="Full guide (RU)">Полное руководство</span> <svg class="ico " aria-hidden="true"><use href="#i-link"/></svg></a>
+      <a href="https://github.com/slitvin12/TsundereSlime/issues"><span data-en="Report an issue">Сообщить об ошибке</span> <svg class="ico " aria-hidden="true"><use href="#i-link"/></svg></a>
+    </div>
+  </div>
+</section>
+</main>
+<footer>
+  <div class="wrap">
+    <a class="creator" href="https://github.com/slitvin12"><img width="48" height="48" src="media/icon-radiant.webp" alt="">slitvin12</a>
+    <p data-en="An unofficial fan mod. Slime Rancher and its characters © Monomi Park.">Неофициальный фанатский мод. Slime Rancher и персонажи © Monomi Park.</p>
+    <a class="top" href="#home" aria-label="Наверх" data-label="Back to top"><svg class="ico " aria-hidden="true"><use href="#i-up"/></svg></a>
+  </div>
+</footer>
+<dialog id="cinema" aria-labelledby="movie-title">
+  <div class="movie-bar"><h2 id="movie-title" data-en="Tsundere Slime • v4.0.0">Tsundere Slime • v4.0.0</h2><button type="button" aria-label="Закрыть" data-label="Close" id="close" autofocus><svg class="ico " aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <video id="film" width="1280" height="720" controls playsinline preload="none" poster="media/trio.webp" aria-labelledby="movie-title">
+    <track kind="captions" label="Русский" srclang="ru" src="media/trailer-ru.vtt">
+    <track kind="captions" label="English" srclang="en" src="media/trailer-en.vtt">
+  </video>
+  <div class="movie-info"><span data-en="Tsundere Slime • Showcase trailer">Tsundere Slime • Демонстрация v4.0.0</span><a href="media/tsundere-4.0.mp4" data-en="Open MP4">Открыть MP4</a></div>
+</dialog>
+</body>
+</html>
