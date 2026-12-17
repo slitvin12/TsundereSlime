@@ -18,8 +18,8 @@
 Лови **Цундере-слайма** на Радужных полях и Звёздном береге: 4-ярусные хвостики на 9-костной пружинной физике, матросский чокер-колокольчик, 8 выражений лица и 41 триггер реплик даже из слота вакпака. По умолчанию слаймы говорят голосами **ElevenLabs** на японском — переключатель на русский или оба языка ждёт прямо в меню `Esc`.
 
 <p align="center">
-  <a href="https://slitvin12.github.io/TsundereSlime/#trailer"><img src="docs/media/trio.webp" width="49%" alt="Айдол-танец трёх Цундере-слаймов с нотами"></a>
-  <a href="https://slitvin12.github.io/TsundereSlime/#guide"><img src="docs/media/chat.webp" width="49%" alt="Реакция и чат в вакпаке при звонке терминала"></a>
+  <a href="https://slitvin12.github.io/TsundereSlime/#trailer"><img src="docs/media/trio.webp" width="49%" alt="Цундере-слайм, Сияющая форма и сердце-плорт на Радужных полях"></a>
+  <a href="https://slitvin12.github.io/TsundereSlime/#guide"><img src="docs/media/chat.webp" width="49%" alt="Цундере-ларго с сохранением ушек, крыльев и окраса второго родителя"></a>
 </p>
 
 Задержи взгляд — она вспыхнет и отвернётся на 180°, пусти импульсную волну СКМ — растрепает локоны, угости **кубничкой** — схрумает её с 3D-крошками в стиле Minecraft и тайком подбросит тебе подарочный плорт.
