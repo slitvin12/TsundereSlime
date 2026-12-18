@@ -55,13 +55,13 @@ header.addEventListener('focusout', e => {
 
 const entries = {
   tsundere: [
-    localize('Радужные поля и Звёздный берег (8%)', 'Rainbow Fields & Starlight Strand (8%)'),
+    localize('Родные рощи в 4 зонах: Радужные поля, Звёздный берег, Тлеющая долина и Утёсы снегопада', 'Wild Home Groves across 4 zones: Rainbow Fields, Starlight Strand, Ember Valley & Powderfall Bluffs'),
     localize('Вспыхивает от пристального взгляда, отворачивается на 180°, растрёпывает хвостики от волны СКМ и брезгливо отпинывает овощи. Любимое угощение — кубничка.',
              'Blushes and turns 180° away if you stare too long, ruffles her curls from your MMB Pulse Wave, and kicks away veggies. Favourite food: Cuberry.')
   ],
   radiant: [
     localize('Дикий спавн + раздел «Лучистые слаймы»', 'Wild Radiant Bag + Radiant Slimepedia'),
-    localize('Редкий призматический вариант с жемчужно-сакуровым телом, сапфировыми бантами, сияющими глазами и 4-мя настроениями. Работает и на сияющих ларго!',
+    localize('Редкий призматический вариант с жемчужно-сакуровым телом, сапфировыми бантами, сияющими глазами и 4 настроениями. Работает и на сияющих ларго!',
              'A rare prismatic Radiant form with pearlescent glow, sapphire bows, starry cyan-gold eyes and full Radiant Largo support.')
   ],
   largo: [
@@ -70,14 +70,14 @@ const entries = {
              'Twin-tails attach on FACE_ATTACH so partner ears, horns, wings, fins and body patterns stay intact while tinting curls to match.')
   ],
   voice: [
-    localize('Меню Esc -> Настройки (JP по умолчанию)', 'Esc Pause Menu (Japanese default)'),
-    localize('21 реплика ElevenLabs (JP/RU), пространственный 3D-звук до 11 м, 24 хореографии, карманный чат в вакпаке и ревность при звонке квестового терминала.',
-             '21 ElevenLabs JP/RU lines, 11m proximity 3D audio, 24 procedural dances, vacpack pocket chat and quest-call jealousy.')
+    localize('Меню Esc → Настройки (151 звук, JP по умолчанию)', 'Esc Pause Menu (151 sounds, Japanese default)'),
+    localize('29 реплик ElevenLabs (JP/RU), 94+ мем/аниме-трека, 23 абсурдные 3D-сценки Театра пропов, 45 хореографий, пространственный 3D-звук и чат в вакпаке.',
+             '29 ElevenLabs JP/RU lines, 94+ meme/anime tracks, 23 Absurd 3D Prop Theater skits, 45 choreographies, 3D proximity audio and vacpack pocket chat.')
   ],
   plort: [
-    localize('При Trust >= 0.55 приносит плорт сама', 'Secret gift plort arc at Trust >= 0.55'),
-    localize('Схрумает фрукт с 3D-крошками в стиле Minecraft, поднимет доверие и подбросит тебе подарочный Цундере-плорт, попутно открывая карточки в Слаймопедии и сохраняясь в .sav.',
-             'Crunches fruit with Minecraft-style crumbs, raises Trust to toss you a gift plort, and persists natively in SR2 .sav files.')
+    localize('Плюшевая игрушка у Маркета + подарочный плорт при Trust >= 0.55', 'Market Plushie + gift plort at Trust >= 0.55'),
+    localize('Фирменная 3D-игрушка «Плюшевая Бака-Цундере» ждёт у Маркета плортов (и падает за 1-й и каждые 12 плортов), пищит, успокаивает истерики и надёжно сохраняется.',
+             'The 3D Baka-Ribbon Plushie spawns at the Plort Market (and drops on your 1st & every 12th Tsundere Plort), squeaks, calms tantrums and persists cleanly.')
   ]
 };
 

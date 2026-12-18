@@ -1,12 +1,12 @@
-# Tsundere Slime v4.2 — полное руководство (Slime Rancher 2)
+# Tsundere Slime v4.2.1 — полное руководство (Slime Rancher 2)
 
-**Цундере-слайм** — контент-мод для **Slime Rancher 2** на базе **CottonForge v0.3.3** (`CottonLibrary.dll`), добавляющий характерного аниме-слайма с 4-ярусными спиральными хвостиками и 9-костной пружинной физикой, детерминированные **Родные рощи** в 4 диких зонах, фирменную 3D-игрушку **Плюшевая Бака-Цундере** у Маркета плортов, призматическую **Сияющую форму** (`Radiant`), полную поддержку **22 Ларго** с сохранением ушей/крыльев/плавников/окрасов второго родителя, **8 выражений лица**, **45 процедурных хореографий** (включая **23 абсурдные 3D-сценки Театра пропов**), **151 звуковую дорожку** (все 31 дополнительных клипов из `Downloads` + 63 базовых MP3 без обрезки панчлайнов + 29 голосов ElevenLabs JP/RU + 8 новых комедийных SFX + `snd_toy_squeak`), пространственный 3D-звук, общение в вакпаке и нативное сохранение в `.sav`.
+**Цундере-слайм** — контент-мод для **Slime Rancher 2** на базе **CottonForge v0.3.3** (`CottonLibrary.dll`), добавляющий характерного аниме-слайма с 4-ярусными спиральными хвостиками и 9-костной пружинной физикой, детерминированные **Родные рощи** в 4 диких зонах, фирменную 3D-игрушку **Плюшевая Бака-Цундере** у Маркета плортов, призматическую **Сияющую форму** (`Radiant`), полную поддержку **22 Ларго** с сохранением ушей/крыльев/плавников/окрасов второго родителя, **8 выражений лица**, **45 процедурных хореографий** (включая **23 абсурдные 3D-сценки Театра пропов**), **151 звуковую дорожку** (все 31 дополнительных клипов из `Downloads` + 63 базовых MP3 без обрезки панчлайнов + 29 голосов ElevenLabs JP/RU + 8 новых комедийных SFX + `snd_toy_squeak`), пространственный 3D-звук, общение в вакпаке и защищённое нативное сохранение в `.sav`.
 
-> *English summary:* Tsundere Slime v4.2.0 adds the sakura-pink Tsundere Slime with deterministic Wild Home Groves across 4 zones, a custom save-persistent 3D Baka-Ribbon Tsundere Plushie toy at the Conservatory Plort Market, 23 Absurd 3D Prop Theater skits (incl. 3D airplane crash, scooter drift, mini-tank, captain helm, bonk hammer, UFO abduction, sax, JoJo 3D glyphs, alarm clock kick, metal pipe, Za Warudo time-stop, Titan lightning, nuclear button, police siren, party hat confetti, fairy wings, baby pacifier, DJ boombox, storm raincloud, royal crown, TsundereCopter, 100t anvil, and holo radar), a full 151-WAV audio library (incl. 31 new organized Downloads clips, 8 new ElevenLabs JP/RU voices, and 8 new comedy SFX), a celestial Radiant variant, all 22 feature-preserving Largos (including `ClassicSlimes`), 9-bone curl & ahoge physics, 8 anime facial expressions, 45 choreographies, 13 Beatrix reactions, vacpack pocket chat, quest-call jealousy, Slimepedia + Radiant Slimepedia entries, and native `.sav` persistence for Slime Rancher 2 1.3.0 (MelonLoader 0.7+ & CottonForge 0.3.3).
+> *English summary:* Tsundere Slime v4.2.1 adds the sakura-pink Tsundere Slime with deterministic Wild Home Groves across 4 zones, a custom save-persistent 3D Baka-Ribbon Tsundere Plushie toy at the Conservatory Plort Market, 23 Absurd 3D Prop Theater skits, a full 151-WAV audio library, a celestial Radiant variant, all 22 feature-preserving Largos (including `ClassicSlimes`), 9-bone curl & ahoge physics, 8 anime facial expressions, 45 choreographies, 13 Beatrix reactions, vacpack pocket chat, quest-call jealousy, Slimepedia + Radiant Slimepedia entries, and vanilla-uninstall-safe `.sav` + per-save sidecar persistence for Slime Rancher 2 1.3.0 (MelonLoader 0.7+ & CottonForge 0.3.3).
 
-**Автор:** [slitvin12](https://github.com/slitvin12) · **Версия:** 4.2.0 · **Требования:** Slime Rancher 2 **1.3.0** (Windows), [MelonLoader](https://github.com/LavaGang/MelonLoader/releases) **0.7+**, [CottonForge](https://github.com/slitvin12/CottonForge) **0.3.3** · Неофициальный фанатский мод, не связан с Monomi Park.
+**Автор:** [slitvin12](https://github.com/slitvin12) · **Версия:** 4.2.1 · **Требования:** Slime Rancher 2 **1.3.0** (Windows), [MelonLoader](https://github.com/LavaGang/MelonLoader/releases) **0.7+**, [CottonForge](https://github.com/slitvin12/CottonForge) **0.3.3** · Неофициальный фанатский мод, не связан с Monomi Park.
 
-[← На главную](../README.md) · [Сайт мода](https://slitvin12.github.io/TsundereSlime/) · [Готовый ZIP для Windows](https://github.com/slitvin12/TsundereSlime/releases/download/v4.2.0/TsundereSlime-4.2.0-with-CottonForge-0.3.3.zip)
+[← На главную](../README.md) · [Сайт мода](https://slitvin12.github.io/TsundereSlime/) · [Готовый ZIP для Windows](https://github.com/slitvin12/TsundereSlime/releases/download/v4.2.1/TsundereSlime-4.2.1-with-CottonForge-0.3.3.zip)
 
 ---
 
@@ -14,10 +14,17 @@
 
 1. Закрой игру и сделай резервную копию сохранений (`%USERPROFILE%\AppData\LocalLow\MonomiPark\SlimeRancher2\Steam\`). Если уже есть папка `UserData\TsundereSlime`, скопируй и её.
 2. Установи [MelonLoader 0.7+](https://github.com/LavaGang/MelonLoader/releases) для **Slime Rancher 2 1.3.0**. Запусти игру один раз и закрой, чтобы появились папки `Mods` и `UserData`.
-3. Скачай [ZIP с модом и CottonForge 0.3.3](https://github.com/slitvin12/TsundereSlime/releases/download/v4.2.0/TsundereSlime-4.2.0-with-CottonForge-0.3.3.zip) и распакуй оба файла **напрямую в `Slime Rancher 2\Mods`**:
+3. Скачай [ZIP с модом и CottonForge 0.3.3](https://github.com/slitvin12/TsundereSlime/releases/download/v4.2.1/TsundereSlime-4.2.1-with-CottonForge-0.3.3.zip) и распакуй оба файла **напрямую в `Slime Rancher 2\Mods`**:
    - `Mods\TsundereSlime.dll`
    - `Mods\CottonLibrary.dll` (если в `Mods` уже есть `CottonLibrary.dll`, оставь только одну актуальную версию CottonForge 0.3.3+).
-4. Запусти игру. В `MelonLoader\Latest.log` появятся строки `CottonForge 0.3.3` и `Tsundere Slime v4.2.0`.
+4. Запусти игру. В `MelonLoader\Latest.log` появятся строки `CottonForge 0.3.3` и `Tsundere Slime v4.2.1`.
+
+## Новое в 4.2.1
+
+- **Облако дронов (`DroneCloudV01`):** защита `DroneCloudModel.Push` от ванильного краша SR2 1.3.0 на предметах удалённых модов + per-save сайдкар `UserData\TsundereSlime\drone_cloud_state.json`.
+- **Сияющие слаймы (`RadiantSlimesV03`):** полный per-save сайдкар `UserData\TsundereSlime\radiants_state.json` (счётчики, мешки, очередь потерянных с ларго), изоляция слотов сейвов (`Save A → Save B`) и сброс на `SceneContext.OnSessionEnded`.
+- **Загрузка сейвов и Слаймопедия:** предзагрузочная регистрация через `CreateLoadReferenceTranslation` и `LoadFallbackSave`, разблокировка общей статьи «Лучистые слаймы» (`GeneralEntry`).
+- **IL2CPP / GC:** исправлены 55+ проверок `WasCollected` через `TsundereMod.Alive(...)` (включая `IsClipAlive` и `TsundereMarketBoardFallbackPatch`) и переведены записи в массивы на GC write-barriers (`Gc.Array`).
 
 ## Основные характеристики
 
