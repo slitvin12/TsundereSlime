@@ -114,6 +114,9 @@ namespace TsundereSlime
                     }
                 }
 
+                try { TsundereToy.RegisterPersistence(srt); }
+                catch (Exception e) { ForgeLog.WarnOnce("tsun.persist.toy", "TsundereToy.RegisterPersistence: " + e.Message); }
+
                 var pediaLookup = srt._pediaEntryLookup;
                 if (pediaLookup != null)
                 {

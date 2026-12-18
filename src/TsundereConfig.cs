@@ -38,6 +38,12 @@ namespace TsundereSlime
         public static MelonPreferences_Entry<bool> RadiantEnabled;
         public static MelonPreferences_Entry<int> ConfigRevision;
 
+        // v4.1.0 Wild Spawn Homes, Plort Market Plushie Toy & Absurd 3D Prop Theater
+        public static MelonPreferences_Entry<bool> SpawnHomes;
+        public static MelonPreferences_Entry<bool> GuaranteedHabitatGroves;
+        public static MelonPreferences_Entry<bool> PlortMarketToySpawn;
+        public static MelonPreferences_Entry<bool> AbsurdPropSkits;
+
         public static TsundereVoiceLanguage CurrentVoiceLanguage =>
             VoiceoverLanguage != null ? VoiceoverLanguage.Value : TsundereVoiceLanguage.Japanese;
 
@@ -61,7 +67,7 @@ namespace TsundereSlime
         {
             Category = MelonPreferences.CreateCategory("TsundereSlime", "Tsundere Slime");
             Enabled = Category.CreateEntry("Enabled", true, "Enable the Tsundere Slime (requires restart)");
-            SpawnShare = Category.CreateEntry("SpawnShare", 0.08f, "Wild spawn share (0..0.9) in Rainbow Fields and Starlight Strand");
+            SpawnShare = Category.CreateEntry("SpawnShare", 0.08f, "Wild spawn share (0..0.9) across Rainbow Fields, Starlight Strand, Ember Valley, and Powderfall Bluffs");
             SpeechBubbles = Category.CreateEntry("SpeechBubbles", true, "Show animated speech bubbles above Tsundere slimes");
             SpeechCooldown = Category.CreateEntry("SpeechCooldown", 8.0f, "Minimum seconds between ambient/reactive speech bubbles per slime");
             StareBlush = Category.CreateEntry("StareBlush", true, "Turn away in a huff and blush when the player stares directly at her, refusing to eat until they look away");
@@ -83,6 +89,11 @@ namespace TsundereSlime
             CurlJumpPhysics = Category.CreateEntry("CurlJumpPhysics", true, "Enable dynamic spring-damper jump, landing, and spin bounce physics on twin-tail drill-curls and ahoge");
             RadiantEnabled = Category.CreateEntry("RadiantEnabled", true, "Enable wild Radiant Tsundere Slime spawns, Radiant Largos, and Radiant Slimepedia entry");
             ConfigRevision = Category.CreateEntry("ConfigRevision", 0, "Internal config schema revision");
+
+            SpawnHomes = Category.CreateEntry("SpawnHomes", true, "Enable deterministic Tsundere Home Groves (32% of wild spawners boosted 4x across 4 wild zones)");
+            GuaranteedHabitatGroves = Category.CreateEntry("GuaranteedHabitatGroves", true, "Spawn 2 welcoming wild Tsundere slimes when approaching an empty Home Grove");
+            PlortMarketToySpawn = Category.CreateEntry("PlortMarketToySpawn", true, "Spawn Baka-Ribbon Tsundere Plushie by the Conservatory Plort Market and dispense bonus plushies on Tsundere Plort sales");
+            AbsurdPropSkits = Category.CreateEntry("AbsurdPropSkits", true, "Enable 3D Absurd Prop Theater skits (airplane crash, scooter, tank, helm, bonk hammer, UFO, sax, JoJo, alarm clock)");
 
             if (ConfigRevision.Value < 2)
             {

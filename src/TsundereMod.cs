@@ -5,7 +5,7 @@ using Il2Cpp;
 using MelonLoader;
 using UnityEngine;
 
-[assembly: MelonInfo(typeof(TsundereSlime.TsundereMod), "Tsundere Slime", "4.0.0", "slitvin12")]
+[assembly: MelonInfo(typeof(TsundereSlime.TsundereMod), "Tsundere Slime", "4.2.0", "slitvin12")]
 [assembly: MelonGame("MonomiPark", "SlimeRancher2")]
 [assembly: MelonAdditionalDependencies("CottonLibrary")]
 
@@ -52,7 +52,7 @@ namespace TsundereSlime
             }
 
             TsundereDevCmd.Register();
-            Log.Msg("Tsundere Slime v4.0.0 initialized");
+            Log.Msg("Tsundere Slime v4.2.0 initialized");
         }
 
         static void SyncLiveSettings()
@@ -63,6 +63,11 @@ namespace TsundereSlime
             TsundereInventoryChat.Enabled = TsundereConfig.InventoryChat.Value;
             TsundereQuestHooks.Enabled = TsundereConfig.QuestCallSound.Value;
             TsundereCurlPhysics.Enabled = TsundereConfig.CurlJumpPhysics.Value;
+            TsundereSpawns.UseSpawnHomes = TsundereConfig.SpawnHomes.Value;
+            TsundereSpawns.GuaranteedGroves = TsundereConfig.GuaranteedHabitatGroves.Value;
+            TsundereSpawns.BaseShare = Mathf.Clamp(TsundereConfig.SpawnShare.Value, 0f, 0.9f);
+            TsundereToy.EnableMarketSpawn = TsundereConfig.PlortMarketToySpawn.Value;
+            TsundereAbsurdTheater.Enabled = TsundereConfig.AbsurdPropSkits.Value;
         }
 
         static void OnSpeechBubbleShown(Transform slimeRoot, TsundereTrigger trigger, TsundereMood mood)
@@ -144,7 +149,7 @@ namespace TsundereSlime
                 .Plort(46f, 8f)
                 .KeepRadiant()
                 .Largo()
-                .Spawn(Library.SpawnLocations.RainbowFields | Library.SpawnLocations.StarlightStand, TsundereConfig.SpawnShare)
+                .Spawn(Library.SpawnLocations.RainbowFields | Library.SpawnLocations.StarlightStand | Library.SpawnLocations.EmberValley | Library.SpawnLocations.PowderfallBluffs, TsundereConfig.SpawnShare)
                 .Enabled(TsundereConfig.Enabled)
                 .Voices(TsundereVisuals.SfxDerePurr, TsundereVisuals.SfxHmph, TsundereVisuals.SfxBakaPop, TsundereVisuals.SfxHmph)
                 .Customize(b =>
@@ -170,6 +175,12 @@ namespace TsundereSlime
 
             try { TsunderePedia.Init(SlimeDef, PlortType); }
             catch (Exception e) { ForgeLog.WarnOnce("tsun.pedia.init", "TsunderePedia.Init: " + e.Message); }
+
+            try { TsundereSpawns.Init(); }
+            catch (Exception e) { ForgeLog.WarnOnce("tsun.spawns.init", "TsundereSpawns.Init: " + e.Message); }
+
+            try { TsundereToy.Init(); }
+            catch (Exception e) { ForgeLog.WarnOnce("tsun.toy.init", "TsundereToy.Init: " + e.Message); }
 
             try { TsunderePersistence.RegisterAllPersistence(); }
             catch (Exception e) { ForgeLog.WarnOnce("tsun.persist.init", "TsunderePersistence.RegisterAllPersistence: " + e.Message); }
@@ -224,6 +235,18 @@ namespace TsundereSlime
             try { TsundereChoreography.Tick(); }
             catch (Exception e) { ForgeLog.WarnOnce("tsun.choreo", "TsundereChoreography.Tick: " + e.Message); }
 
+            try { TsundereAbsurdTheater.Tick(); }
+            catch (Exception e) { ForgeLog.WarnOnce("tsun.theater", "TsundereAbsurdTheater.Tick: " + e.Message); }
+
+            if (World.InGame)
+            {
+                try { TsundereSpawns.Tick(); }
+                catch (Exception e) { ForgeLog.WarnOnce("tsun.spawns.tick", "TsundereSpawns.Tick: " + e.Message); }
+
+                try { TsundereToy.Tick(); }
+                catch (Exception e) { ForgeLog.WarnOnce("tsun.toy.tick", "TsundereToy.Tick: " + e.Message); }
+            }
+
             try { TsundereEmoteProps.Tick(); }
             catch (Exception e) { ForgeLog.WarnOnce("tsun.emotes", "TsundereEmoteProps.Tick: " + e.Message); }
 
@@ -274,6 +297,7 @@ namespace TsundereSlime
         {
             base.PreGameSaving();
             try { TsundereShowcase.Stop(); } catch { }
+            try { TsundereAbsurdTheater.ClearAll(); } catch { }
             try { TsunderePersistence.OnPreGameSaving(); }
             catch (Exception e) { ForgeLog.WarnOnce("tsun.persist.save", "TsunderePersistence.OnPreGameSaving: " + e.Message); }
             try { TsundereDevCmd.ClearFrozen(); } catch { }
@@ -286,6 +310,9 @@ namespace TsundereSlime
             try { TsundereShowcase.Stop(); } catch { }
             try { TsundereAudioPlayer.StopAll(); } catch { }
             try { TsundereChoreography.ClearAll(); } catch { }
+            try { TsundereAbsurdTheater.ClearAll(); } catch { }
+            try { TsundereSpawns.ClearSession(); } catch { }
+            try { TsundereToy.ClearSession(); } catch { }
             try { TsundereCurlPhysics.ClearAll(); } catch { }
             try { TsundereEmoteProps.ClearAll(); } catch { }
             try { TsunderePlayerWatcher.Reset(); } catch { }

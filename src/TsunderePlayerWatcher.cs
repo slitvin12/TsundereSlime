@@ -7,6 +7,7 @@ using Il2CppMonomiPark.SlimeRancher.Player.CharacterController;
 using Il2CppMonomiPark.SlimeRancher.Slime;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 
 namespace TsundereSlime
 {
@@ -39,6 +40,9 @@ namespace TsundereSlime
         const float PhotoMaxDistance = 4.5f;
         const float PhotoMaxAimAngleDeg = 15.0f;
         const float RadiusNightVisit = 7.5f;
+        const float RadiusVacpackPlushie = 8.0f;
+        const float PlushiePerSlimeCooldown = 25.0f;
+        const float PlushieMultiSlimeSpacing = 2.2f;
         const float FreshArrivalResetDistance = 28.0f;
         const float DefaultHearDistance = 10.5f;
 
@@ -62,6 +66,7 @@ namespace TsundereSlime
         static readonly Dictionary<IntPtr, CachedSlimeComponents> _slimeCache = new Dictionary<IntPtr, CachedSlimeComponents>();
         static readonly List<Light> _playerLights = new List<Light>(8);
         static readonly HashSet<IntPtr> _seenLightPtrs = new HashSet<IntPtr>();
+        static readonly Dictionary<IntPtr, float> _plushieSlimeCooldownUntil = new Dictionary<IntPtr, float>();
 
         static bool _wasInGame;
         static IntPtr _lastPlayerPtr;
@@ -104,6 +109,7 @@ namespace TsundereSlime
         static float _flashlightTimer;
         static float _photoFramingTimer;
         static float _nightVisitTimer;
+        static float _nextAnyPlushieReactAt;
 
         // SpinOrbit around nearest slime
         static IntPtr _orbitTargetPtr;
@@ -207,6 +213,7 @@ namespace TsundereSlime
             _flashlightTimer = 0f;
             _photoFramingTimer = 0f;
             _nightVisitTimer = 0f;
+            _nextAnyPlushieReactAt = 0f;
 
             _orbitTargetPtr = IntPtr.Zero;
             _hasPrevOrbitAngle = false;
@@ -218,6 +225,7 @@ namespace TsundereSlime
             _slimeCache.Clear();
             _playerLights.Clear();
             _seenLightPtrs.Clear();
+            _plushieSlimeCooldownUntil.Clear();
 
             _hasPendingWakeUp = false;
             _wakeUpWindowExpiresAt = -1f;
@@ -234,7 +242,7 @@ namespace TsundereSlime
 
         public static void Tick()
         {
-            if (!World.InGame)
+            if (!IsActiveGameplayScene())
             {
                 if (_wasInGame)
                 {
@@ -254,7 +262,7 @@ namespace TsundereSlime
                 return;
             }
 
-            if (Time.timeScale <= 0f) return;
+            if (Time.timeScale <= 0f || IsPauseMenuOpen()) return;
 
             try
             {
@@ -611,6 +619,12 @@ namespace TsundereSlime
             else
             {
                 _idleAfkTimer = 0f;
+            }
+
+            // 12) Vacpack Plushie Reaction (holding/selecting TsunderePlushToy within 8m, 25s per-slime cd)
+            if (!teleported && hasFreeSlime && nearestDist <= RadiusVacpackPlushie)
+            {
+                EvaluateVacpackPlushieReaction(player, cam, hearLimit, now);
             }
 
             // ------------------------------------------------------------------ Priority Trigger Dispatch
@@ -1336,8 +1350,183 @@ namespace TsundereSlime
 
         static void PruneSlimeCacheIfNeeded()
         {
-            if (_slimeCache.Count <= TsundereSlimeBehaviour.All.Count + 24) return;
-            _slimeCache.Clear();
+            int cap = TsundereSlimeBehaviour.All.Count + 24;
+            if (_slimeCache.Count > cap)
+                _slimeCache.Clear();
+            if (_plushieSlimeCooldownUntil.Count > cap + 24)
+                _plushieSlimeCooldownUntil.Clear();
+        }
+
+        // ------------------------------------------------------------------ Scene Guards & Vacpack Plushie Sensor
+
+        static bool IsActiveGameplayScene()
+        {
+            if (!World.InGame) return false;
+            try
+            {
+                string scene = SceneManager.GetActiveScene().name;
+                if (string.IsNullOrEmpty(scene)) return false;
+                if (scene.IndexOf("MainMenu", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+                if (scene.IndexOf("LoadScene", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+            }
+            catch { }
+            return true;
+        }
+
+        static bool IsPauseMenuOpen()
+        {
+            try
+            {
+                var sc = SceneContext.Instance;
+                if (sc != null)
+                {
+                    var pmd = sc.PauseMenuDirector;
+                    if (pmd != null && pmd.IsPaused())
+                        return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        static bool IsPlayerHoldingOrSelectingPlushie()
+        {
+            // A) Selected in Beatrix's active vacpack ammo slot (with at least 1 plushie in slot)
+            try
+            {
+                if (VacPack.SelectedCount > 0)
+                {
+                    IdentifiableType selectedType = VacPack.Selected;
+                    if (selectedType != null && TsundereToy.IsTsundereToy(selectedType))
+                        return true;
+                }
+            }
+            catch { }
+
+            // B) Held directly on Beatrix's vacpack nozzle beam (standard SR2 toy carry)
+            try
+            {
+                var vac = VacPack.Vacuum;
+                if (vac != null)
+                {
+                    GameObject heldGo = vac.HeldObject();
+                    if (heldGo != null)
+                    {
+                        IdentifiableType heldType = World.IdentOf(heldGo);
+                        if (heldType != null && TsundereToy.IsTsundereToy(heldType))
+                            return true;
+                        if (TsundereToy.IsTsundereToy(heldGo))
+                            return true;
+                    }
+                }
+            }
+            catch { }
+
+            return false;
+        }
+
+        static void EvaluateVacpackPlushieReaction(GameObject player, Camera cam, float maxHearDistance, float now)
+        {
+            if (now < _nextAnyPlushieReactAt) return;
+            if (!IsPlayerHoldingOrSelectingPlushie()) return;
+
+            Vector3 playerChest = player != null
+                ? (player.transform.position + Vector3.up * 0.9f)
+                : (cam != null ? cam.transform.position : Vector3.zero);
+            Vector3 listenerPos = cam != null ? cam.transform.position : playerChest;
+
+            TsundereSlimeBehaviour bestTarget = null;
+            GameObject bestGo = null;
+            float bestDist = float.MaxValue;
+
+            var all = TsundereSlimeBehaviour.All;
+            for (int i = all.Count - 1; i >= 0; i--)
+            {
+                TsundereSlimeBehaviour beh = all[i];
+                if (!IsEligibleFreeSlime(beh, allowSleeping: false, out GameObject go)) continue;
+
+                try
+                {
+                    if (beh.IsPetrifiedStatue()) continue;
+                }
+                catch { }
+
+                IntPtr goPtr = go.Pointer;
+                if (_plushieSlimeCooldownUntil.TryGetValue(goPtr, out float nextAt) && now < nextAt)
+                    continue;
+
+                float scale = Mathf.Max(0.5f, beh.Scale);
+                Vector3 slimeCenter = go.transform.position + Vector3.up * (0.45f * scale);
+                float distPlayer = Vector3.Distance(playerChest, slimeCenter);
+                if (distPlayer > RadiusVacpackPlushie) continue;
+
+                float distListener = Vector3.Distance(listenerPos, go.transform.position);
+                if (distListener > maxHearDistance) continue;
+
+                if (distPlayer < bestDist)
+                {
+                    bestDist = distPlayer;
+                    bestTarget = beh;
+                    bestGo = go;
+                }
+            }
+
+            if (bestTarget == null || bestGo == null) return;
+
+            _plushieSlimeCooldownUntil[bestGo.Pointer] = now + PlushiePerSlimeCooldown;
+            _nextAnyPlushieReactAt = now + PlushieMultiSlimeSpacing;
+
+            TriggerVacpackPlushieReaction(bestTarget, bestGo);
+        }
+
+        static void TriggerVacpackPlushieReaction(TsundereSlimeBehaviour beh, GameObject slimeGo)
+        {
+            if (beh == null || slimeGo == null) return;
+
+            bool wasPlayingBefore = false;
+            try { wasPlayingBefore = TsundereAudioPlayer.IsPlayingOn(slimeGo); }
+            catch { }
+
+            if (!TsundereChoreography.IsPerforming(slimeGo, out _))
+            {
+                try { beh.ForceMood(TsundereMood.FlusteredBlush, 5.5f); }
+                catch { }
+            }
+
+            try
+            {
+                TsundereEmoteProps.Show(slimeGo.transform, TsundereEmoteKind.FloatingHearts, 3.2f, beh.Scale);
+            }
+            catch { }
+
+            if (!wasPlayingBefore)
+            {
+                try
+                {
+                    AudioClip squeakClip = TsundereAudioPlayer.GetClip(TsundereToy.SfxToySqueak);
+                    string sfxId = squeakClip != null ? TsundereToy.SfxToySqueak : TsundereVisuals.SfxBlushSteam;
+                    TsundereAudioPlayer.PlayOnSlime(slimeGo, sfxId, interruptCurrent: true, pitchJitter: 0.05f);
+                }
+                catch { }
+            }
+
+            try
+            {
+                TsundereSpeechHud.Say(
+                    slimeGo.transform,
+                    TsundereTrigger.ToyGift,
+                    TsundereMood.FlusteredBlush,
+                    beh.Scale,
+                    force: false,
+                    duration: 3.6f);
+            }
+            catch { }
+
+            try
+            {
+                TsundereCurlPhysics.TriggerBounce(slimeGo, 0.68f, 0.45f);
+            }
+            catch { }
         }
     }
 }

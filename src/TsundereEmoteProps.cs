@@ -35,6 +35,7 @@ namespace TsundereSlime
         private sealed class ActiveCrumb
         {
             public IntPtr HostPtr;
+            public Transform Host;
             public GameObject Go;
             public Transform Tr;
             public Vector3 Position;
@@ -67,6 +68,7 @@ namespace TsundereSlime
         private static Material _matAnger;
         private static Material _matHeartRose;
         private static Material _matHeartSakura;
+        private static Material _matHeartRuby;
         private static Material _matNoteGold;
         private static Material _matNoteCyan;
         private static Material _matNoteMagenta;
@@ -75,7 +77,6 @@ namespace TsundereSlime
         private static Material _matCrumbGoldPulp;
 
         private static Shader _cachedNoWobbleShader;
-        private static bool _searchedNoWobbleShader;
         private static Texture2D _whiteUnlitTex;
 
         private static ModAssets Assets
@@ -105,7 +106,7 @@ namespace TsundereSlime
 
                 float safeDuration = duration > 0.20f ? duration : 0.20f;
                 float safeScale = slimeScale > 0.05f ? slimeScale : 1f;
-                int layer = slimeRoot.gameObject.layer;
+                int layer = 0;
 
                 GameObject[] spawned = SpawnPropObjectsForKind(kind, layer);
                 if (spawned == null || spawned.Length == 0) return;
@@ -158,7 +159,7 @@ namespace TsundereSlime
                 if (right.sqrMagnitude < 1e-5f) right = Vector3.right;
                 else right.Normalize();
 
-                int layer = slimeRoot.gameObject.layer;
+                int layer = 0;
                 Transform holder = EnsureWorldHolder();
 
                 // Enforce live crumb cap so mass corral feeding stays ultra-lightweight
@@ -219,6 +220,7 @@ namespace TsundereSlime
                     var crumb = new ActiveCrumb
                     {
                         HostPtr = slimeRoot.Pointer,
+                        Host = slimeRoot,
                         Go = go,
                         Tr = tr,
                         Position = startPos,
@@ -253,6 +255,15 @@ namespace TsundereSlime
 
         public static void Tick()
         {
+            if (!World.InGame)
+            {
+                if (ActiveEmotes.Count > 0 || ActiveCrumbs.Count > 0 || _worldHolder != null)
+                {
+                    ClearAll();
+                }
+                return;
+            }
+
             if (ActiveEmotes.Count == 0 && ActiveCrumbs.Count == 0) return;
 
             float dt = Time.deltaTime;
@@ -293,16 +304,16 @@ namespace TsundereSlime
             }
 
             // 2. Update active ballistic 3D food crumbs
-            if (dt <= 0f) return;
-
             for (int i = ActiveCrumbs.Count - 1; i >= 0; i--)
             {
                 ActiveCrumb c = ActiveCrumbs[i];
-                if (c == null || c.Go == null || c.Tr == null)
+                if (c == null || c.Go == null || c.Tr == null || c.Host == null)
                 {
                     DestroyCrumbAt(i);
                     continue;
                 }
+
+                if (dt <= 0f) continue;
 
                 c.Age += dt;
                 if (c.Age >= c.Lifetime)
@@ -361,6 +372,18 @@ namespace TsundereSlime
                 Object.Destroy(_worldHolder);
                 _worldHolder = null;
             }
+
+            // Sweep any stray root holder in case a scene reload occurred mid-frame
+            for (int k = 0; k < 4; k++)
+            {
+                GameObject stray = GameObject.Find("TsundereEmotePropsRoot");
+                if (stray == null) break;
+                stray.name = "TsundereEmotePropsRoot_Dead";
+                Object.Destroy(stray);
+            }
+
+            _cachedCam = null;
+            _cachedCamFrame = -1;
         }
 
         // ------------------------------------------------------------------ Emote Spawning & Per-Frame Motion
@@ -384,12 +407,21 @@ namespace TsundereSlime
                     Mesh mesh = EnsureHeartMesh();
                     EnsureHeartMaterials();
                     if (mesh == null || _matHeartRose == null) return null;
+                    Material[] mats = new Material[]
+                    {
+                        _matHeartRose,
+                        _matHeartSakura != null ? _matHeartSakura : _matHeartRose,
+                        _matHeartRuby != null ? _matHeartRuby : _matHeartRose
+                    };
                     var arr = new GameObject[3];
                     for (int i = 0; i < 3; i++)
                     {
-                        Material mat = (i == 1 && _matHeartSakura != null) ? _matHeartSakura : _matHeartRose;
-                        arr[i] = CreatePropObject("TsundereProp_Heart_" + i, holder, layer, mesh, mat);
-                        if (arr[i] == null) return null;
+                        arr[i] = CreatePropObject("TsundereProp_Heart_" + i, holder, layer, mesh, mats[i]);
+                        if (arr[i] == null)
+                        {
+                            DestroyPartialArray(arr, i);
+                            return null;
+                        }
                     }
                     return arr;
                 }
@@ -409,7 +441,11 @@ namespace TsundereSlime
                     for (int i = 0; i < 3; i++)
                     {
                         arr[i] = CreatePropObject("TsundereProp_Note_" + i, holder, layer, mesh, mats[i]);
-                        if (arr[i] == null) return null;
+                        if (arr[i] == null)
+                        {
+                            DestroyPartialArray(arr, i);
+                            return null;
+                        }
                     }
                     return arr;
                 }
@@ -461,18 +497,25 @@ namespace TsundereSlime
 
                 case TsundereEmoteKind.FloatingHearts:
                 {
-                    Vector3 crownCenter = host.position + Vector3.up * (1.06f * effScale);
+                    // Elevated above crown + widened halo radius so hearts never clip into twin-tails, pleated bows, or ahoge
+                    Vector3 headTop = host.TransformPoint(new Vector3(0f, 1.18f, 0f) * localRatio);
+                    float minCrownY = host.position.y + 1.22f * effScale;
+                    Vector3 crownCenter = new Vector3(host.position.x, Mathf.Max(minCrownY, headTop.y), host.position.z);
+
                     for (int i = 0; i < entry.Props.Length; i++)
                     {
                         GameObject go = entry.Props[i];
                         if (go == null) continue;
 
                         float phase = entry.SeedPhase + i * (Mathf.PI * 2.0f / 3.0f);
-                        float orbitAng = elapsed * 1.68f + phase;
-                        float riseCycle = Mathf.Repeat(elapsed * 0.58f + i * 0.3333f, 1.0f);
+                        float orbitAng = elapsed * 1.82f + phase + 0.14f * Mathf.Sin(elapsed * 3.1f + i);
+                        float riseCycle = Mathf.Repeat(elapsed * 0.64f + i * 0.3333f, 1.0f);
+                        float smoothRise = riseCycle * riseCycle * (3f - 2f * riseCycle);
 
-                        float orbitRadius = (0.36f + 0.07f * Mathf.Sin(elapsed * 2.2f + i)) * effScale;
-                        float heightOffset = (0.04f + 0.42f * riseCycle) * effScale;
+                        // Flares from 0.45 -> 0.57 * effScale (well clear of central ahoge |x|<=0.12 and lower bows y<=1.03)
+                        float orbitRadius = (0.45f + 0.11f * smoothRise + 0.045f * Mathf.Sin(elapsed * 2.8f + phase)) * effScale;
+                        float buoyantBounce = Mathf.Abs(Mathf.Sin(elapsed * 3.65f + phase * 1.3f)) * 0.085f * effScale;
+                        float heightOffset = (0.05f + 0.44f * smoothRise) * effScale + buoyantBounce;
 
                         Vector3 worldPos = crownCenter + new Vector3(
                             Mathf.Cos(orbitAng) * orbitRadius,
@@ -482,23 +525,37 @@ namespace TsundereSlime
                         float cycleScale = 1f;
                         if (riseCycle < 0.16f)
                         {
-                            cycleScale = Mathf.Sin((riseCycle / 0.16f) * Mathf.PI * 0.5f);
+                            float u = riseCycle / 0.16f;
+                            // Snappy elastic pop-in twinkle on each rising cycle
+                            cycleScale = Mathf.Sin(u * Mathf.PI * 0.5f) * (1f + 0.14f * Mathf.Sin(u * Mathf.PI));
                         }
-                        else if (riseCycle > 0.80f)
+                        else if (riseCycle > 0.78f)
                         {
-                            float u = (riseCycle - 0.80f) / 0.20f;
+                            float u = (riseCycle - 0.78f) / 0.22f;
                             cycleScale = Mathf.Max(0f, 1f - u * u);
                         }
 
-                        float flutterRoll = Mathf.Sin(elapsed * 3.8f + phase) * 14f;
-                        float heartbeat = 1.0f + 0.08f * Mathf.Sin(elapsed * 6.5f + i * 1.7f);
-                        float baseHeartScale = (i == 1 ? 0.76f : 0.68f) * effScale;
+                        // Double-beat anime "lub-dub" cuddle twinkle curve
+                        float beatCycle = Mathf.Repeat(elapsed * 1.48f + i * 0.3333f, 1.0f);
+                        float lub = beatCycle < 0.18f ? Mathf.Sin((beatCycle / 0.18f) * Mathf.PI) : 0f;
+                        float dub = (beatCycle >= 0.22f && beatCycle < 0.40f)
+                            ? Mathf.Sin(((beatCycle - 0.22f) / 0.18f) * Mathf.PI)
+                            : 0f;
+                        float twinklePulse = 0.22f * lub + 0.14f * dub;
+
+                        float flutterRoll = Mathf.Sin(elapsed * 4.2f + phase) * 16f + (lub - dub) * 7f;
+                        float gleamYaw = Mathf.Sin(elapsed * 2.75f + phase) * 23f;
+                        float baseHeartScale = (i == 1 ? 0.80f : 0.72f) * effScale;
+                        float s = baseHeartScale * cycleScale * env;
+
+                        float stretchY = 1.0f + twinklePulse * 1.15f;
+                        float flareXZ = 1.0f + twinklePulse * 0.85f;
 
                         Transform tr = go.transform;
                         tr.position = worldPos;
                         tr.rotation = FaceCameraRotation(worldPos, host, cam, flutterRoll)
-                                    * Quaternion.Euler(0f, Mathf.Sin(elapsed * 2.4f + phase) * 18f, 0f);
-                        tr.localScale = Vector3.one * (baseHeartScale * heartbeat * cycleScale * env);
+                                    * Quaternion.Euler(0f, gleamYaw, 0f);
+                        tr.localScale = new Vector3(s * flareXZ, s * stretchY, s * flareXZ);
                     }
                     break;
                 }
@@ -770,120 +827,145 @@ namespace TsundereSlime
 
         // ------------------------------------------------------------------ HDRP Lit/Unlit Cached Materials
 
+        private static bool IsShaderHealthy(Shader sh)
+        {
+            if (sh == null || !sh.isSupported) return false;
+            string n = sh.name;
+            if (string.IsNullOrEmpty(n)) return false;
+            return !n.StartsWith("Hidden/InternalError", StringComparison.Ordinal)
+                && n.IndexOf("Error", StringComparison.OrdinalIgnoreCase) < 0;
+        }
+
+        private static bool IsMaterialHealthy(Material m)
+        {
+            return m != null && IsShaderHealthy(m.shader);
+        }
+
         private static Material EnsureAngerMaterial()
         {
-            if (_matAnger != null) return _matAnger;
+            if (IsMaterialHealthy(_matAnger)) return _matAnger;
             _matAnger = BuildPropMaterial(
                 "TsundereEmote_AngerVein",
-                ParseHex("#FF4262"),
-                ParseHex("#E3062C"),
-                ParseHex("#820016"),
-                new Color(1.80f, 0.14f, 0.30f, 1f),
-                0.88f,
-                0.52f);
+                ParseHex("#FF4A6A"),
+                ParseHex("#E60830"),
+                ParseHex("#870018"),
+                new Color(1.92f, 0.16f, 0.34f, 1f),
+                0.90f,
+                0.56f);
             return _matAnger;
         }
 
         private static void EnsureHeartMaterials()
         {
-            if (_matHeartRose == null)
+            if (!IsMaterialHealthy(_matHeartRose))
             {
                 _matHeartRose = BuildPropMaterial(
                     "TsundereEmote_HeartRose",
-                    ParseHex("#FFA6CE"),
-                    ParseHex("#FF458E"),
-                    ParseHex("#BF1258"),
-                    new Color(1.68f, 0.42f, 0.84f, 1f),
-                    0.94f,
-                    0.48f);
+                    ParseHex("#FFB0D4"),
+                    ParseHex("#FF4290"),
+                    ParseHex("#C2125A"),
+                    new Color(1.85f, 0.44f, 0.88f, 1f),
+                    0.95f,
+                    0.54f);
             }
-            if (_matHeartSakura == null)
+            if (!IsMaterialHealthy(_matHeartSakura))
             {
                 _matHeartSakura = BuildPropMaterial(
                     "TsundereEmote_HeartSakura",
-                    ParseHex("#FFC8E2"),
-                    ParseHex("#FF6BA8"),
-                    ParseHex("#D4246E"),
-                    new Color(1.74f, 0.58f, 0.96f, 1f),
-                    0.94f,
-                    0.48f);
+                    ParseHex("#FFD1E8"),
+                    ParseHex("#FF6EAC"),
+                    ParseHex("#D62672"),
+                    new Color(1.92f, 0.64f, 1.04f, 1f),
+                    0.95f,
+                    0.54f);
+            }
+            if (!IsMaterialHealthy(_matHeartRuby))
+            {
+                _matHeartRuby = BuildPropMaterial(
+                    "TsundereEmote_HeartRuby",
+                    ParseHex("#FF9EC4"),
+                    ParseHex("#F52878"),
+                    ParseHex("#AD0A4C"),
+                    new Color(1.88f, 0.34f, 0.78f, 1f),
+                    0.95f,
+                    0.54f);
             }
         }
 
         private static void EnsureNoteMaterials()
         {
-            if (_matNoteGold == null)
+            if (!IsMaterialHealthy(_matNoteGold))
             {
                 _matNoteGold = BuildPropMaterial(
                     "TsundereEmote_NoteGold",
-                    ParseHex("#FFF294"),
-                    ParseHex("#FFC414"),
+                    ParseHex("#FFF49E"),
+                    ParseHex("#FFC818"),
                     ParseHex("#CC7400"),
-                    new Color(1.82f, 1.34f, 0.22f, 1f),
-                    0.92f,
-                    0.50f);
+                    new Color(1.90f, 1.40f, 0.24f, 1f),
+                    0.93f,
+                    0.54f);
             }
-            if (_matNoteCyan == null)
+            if (!IsMaterialHealthy(_matNoteCyan))
             {
                 _matNoteCyan = BuildPropMaterial(
                     "TsundereEmote_NoteCyan",
-                    ParseHex("#A6FAFF"),
-                    ParseHex("#14D8FF"),
-                    ParseHex("#0078B5"),
-                    new Color(0.26f, 1.66f, 1.92f, 1f),
-                    0.92f,
-                    0.50f);
+                    ParseHex("#ADFAFF"),
+                    ParseHex("#18DCFF"),
+                    ParseHex("#007AB8"),
+                    new Color(0.28f, 1.72f, 1.98f, 1f),
+                    0.93f,
+                    0.54f);
             }
-            if (_matNoteMagenta == null)
+            if (!IsMaterialHealthy(_matNoteMagenta))
             {
                 _matNoteMagenta = BuildPropMaterial(
                     "TsundereEmote_NoteMagenta",
-                    ParseHex("#FFA2F0"),
-                    ParseHex("#FF26BA"),
+                    ParseHex("#FFA8F2"),
+                    ParseHex("#FF28BE"),
                     ParseHex("#A80674"),
-                    new Color(1.82f, 0.30f, 1.38f, 1f),
-                    0.92f,
-                    0.50f);
+                    new Color(1.90f, 0.32f, 1.44f, 1f),
+                    0.93f,
+                    0.54f);
             }
         }
 
         private static Material EnsureSweatMaterial()
         {
-            if (_matSweat != null) return _matSweat;
+            if (IsMaterialHealthy(_matSweat)) return _matSweat;
             _matSweat = BuildPropMaterial(
                 "TsundereEmote_SweatDrop",
-                ParseHex("#C2F0FF"),
-                ParseHex("#30B4FF"),
-                ParseHex("#0662C2"),
-                new Color(0.40f, 1.40f, 1.92f, 1f),
+                ParseHex("#C9F2FF"),
+                ParseHex("#32B6FF"),
+                ParseHex("#0664C4"),
+                new Color(0.44f, 1.46f, 1.98f, 1f),
                 0.97f,
-                0.46f);
+                0.50f);
             return _matSweat;
         }
 
         private static void EnsureCrumbAssets()
         {
-            if (_matCrumbBerry == null)
+            if (!IsMaterialHealthy(_matCrumbBerry))
             {
                 _matCrumbBerry = BuildPropMaterial(
                     "TsundereEmote_CrumbBerry",
-                    ParseHex("#FF9AC0"),
+                    ParseHex("#FF9EC4"),
                     ParseHex("#F5387A"),
                     ParseHex("#A80E46"),
-                    new Color(1.60f, 0.36f, 0.74f, 1f),
-                    0.90f,
-                    0.40f);
+                    new Color(1.68f, 0.38f, 0.78f, 1f),
+                    0.91f,
+                    0.44f);
             }
-            if (_matCrumbGoldPulp == null)
+            if (!IsMaterialHealthy(_matCrumbGoldPulp))
             {
                 _matCrumbGoldPulp = BuildPropMaterial(
                     "TsundereEmote_CrumbGoldPulp",
-                    ParseHex("#FFE49C"),
-                    ParseHex("#FFA62B"),
+                    ParseHex("#FFE6A2"),
+                    ParseHex("#FFA82E"),
                     ParseHex("#C95E08"),
-                    new Color(1.66f, 1.04f, 0.28f, 1f),
-                    0.90f,
-                    0.40f);
+                    new Color(1.72f, 1.08f, 0.30f, 1f),
+                    0.91f,
+                    0.44f);
             }
         }
 
@@ -895,20 +977,20 @@ namespace TsundereSlime
             int key = (r4 << 8) | (g4 << 4) | b4;
 
             Material existing;
-            if (CrumbMaterialCache.TryGetValue(key, out existing) && existing != null)
+            if (CrumbMaterialCache.TryGetValue(key, out existing) && IsMaterialHealthy(existing))
             {
                 return existing;
             }
 
-            if (CrumbMaterialCache.Count >= MaxCachedCrumbMaterials)
+            if (!CrumbMaterialCache.ContainsKey(key) && CrumbMaterialCache.Count >= MaxCachedCrumbMaterials)
             {
-                return _matCrumbBerry != null ? _matCrumbBerry : EnsureAngerMaterial();
+                return IsMaterialHealthy(_matCrumbBerry) ? _matCrumbBerry : EnsureAngerMaterial();
             }
 
             Color mid = new Color(Mathf.Clamp01(crumbColor.r), Mathf.Clamp01(crumbColor.g), Mathf.Clamp01(crumbColor.b), 1f);
             Color top = Color.Lerp(mid, Color.white, 0.36f);
             Color bot = new Color(mid.r * 0.62f, mid.g * 0.56f, mid.b * 0.62f, 1f);
-            Color glow = new Color(mid.r * 1.55f + 0.10f, mid.g * 1.55f + 0.08f, mid.b * 1.55f + 0.10f, 1f);
+            Color glow = new Color(mid.r * 1.60f + 0.10f, mid.g * 1.60f + 0.08f, mid.b * 1.60f + 0.10f, 1f);
 
             Material created = BuildPropMaterial(
                 "TsundereEmote_Crumb_" + key.ToString("X3", CultureInfo.InvariantCulture),
@@ -916,8 +998,8 @@ namespace TsundereSlime
                 mid,
                 bot,
                 glow,
-                0.90f,
-                0.42f);
+                0.91f,
+                0.45f);
 
             if (created != null)
             {
@@ -935,10 +1017,25 @@ namespace TsundereSlime
             float gloss,
             float glowStrength)
         {
-            Material m = Mat.Clone(matName, "slimePhosphorBase", "slimePinkBase", "plortPinkBase", "DefaultHDParticleMaterial");
+            // Prefer native Body_NoWobble templates first (opaque rq=2000 GBuffer state, zero SquashWobbleViaShader warp),
+            // then slimeGoldBase/slimePhosphorBase/slimePinkBase/plortPinkBase, then HDRP Lit/Unlit fallbacks.
+            Material m = Mat.Clone(
+                matName,
+                "slimeRockSpikecrown_NoWobble",
+                "slimeRockSpikeball",
+                "slimeGoldBase",
+                "slimePhosphorBase",
+                "slimePinkBase",
+                "plortPinkBase",
+                "DefaultHDMaterial",
+                "DefaultHDParticleMaterial");
             if (m == null)
             {
                 m = Mat.CloneByShader(matName, "SR/AMP/Slime/Body_NoWobble");
+            }
+            if (m == null)
+            {
+                m = Mat.CloneByShader(matName, "HDRP/Lit");
             }
             if (m == null)
             {
@@ -961,12 +1058,24 @@ namespace TsundereSlime
                 }
             }
 
+            // Enforce crisp opaque HDRP GBuffer depth/cull states (prevents alpha-prepass ZTest Equal drops)
             m.Kw("_ALPHATEST_ON", false);
             m.Flt("_AlphaCutoffEnable", 0f);
+            m.Flt("_AlphaVertexOffset", 0f);
+            m.Kw("_SURFACE_TYPE_TRANSPARENT", false);
+            m.Flt("_SurfaceType", 0f);
+            m.Flt("_ZWrite", 1f);
+            m.Flt("_ZTestGBuffer", 4f);
+            m.Flt("_ZTestDepthEqualForOpaque", 4f);
+            m.Flt("_CullMode", 2f);
+            m.Flt("_CullModeForward", 2f);
+            m.Flt("_OpaqueCullMode", 2f);
+
             m.Kw("_BODYCOLORING_MULTI", false);
             m.Kw("_BODYCOLORING_SLOOMBER", false);
             m.Kw("_BODYCOLORING_DEFAULT", true);
             m.Flt("_BodyColoring", 0f);
+            m.Flt("_BodyLightingContribution", 1f);
             m.Kw("_ENABLEHYPEREFFECT_ON", false);
             m.Flt("_EnableHyperEffect", 0f);
             m.Kw("_ENABLETWINEFFECT_ON", false);
@@ -989,18 +1098,22 @@ namespace TsundereSlime
             m.Palette(top, mid, bot);
             m.Flt("_GlossPower", gloss);
             m.Flt("_Smoothness", gloss);
+            m.Flt("_SmoothnessRemapMin", gloss);
+            m.Flt("_SmoothnessRemapMax", gloss);
+            m.Flt("_Metallic", 0.04f);
 
             m.Kw("_ENABLEPHOSCORE_ON", true);
             m.Flt("_EnablePhosCore", 1f);
             m.Col("_GlowTop", hdrGlow);
             m.Flt("_GlowStrength", glowStrength);
-            m.Flt("_GlowSpeed", 1.25f);
-            m.Flt("_GlowMin", 0.55f);
-            m.Flt("_GlowMax", 0.95f);
+            m.Flt("_GlowSpeed", 1.35f);
+            m.Flt("_GlowMin", 0.62f);
+            m.Flt("_GlowMax", 0.98f);
 
-            // Fallback compatibility if DefaultHDParticleMaterial (HDRP/Unlit) or HDRP/Lit was cloned
+            // Fallback compatibility if DefaultHDMaterial (HDRP/Lit) or DefaultHDParticleMaterial (HDRP/Unlit) was cloned
             m.Col("_BaseColor", mid);
             m.Col("_Color", mid);
+            m.Col("_EmissiveColor", hdrGlow * 0.22f);
             if (sh != null && sh.name == "HDRP/Unlit")
             {
                 Texture2D white = EnsureWhiteUnlitTex();
@@ -1009,29 +1122,28 @@ namespace TsundereSlime
                     m.Tx("_UnlitColorMap", white);
                 }
                 m.Col("_UnlitColor", Color.Lerp(mid, hdrGlow, 0.35f));
-                m.Kw("_SURFACE_TYPE_TRANSPARENT", false);
-                m.Flt("_SurfaceType", 0f);
-                m.Flt("_ZWrite", 1f);
             }
 
             m.renderQueue = 2000;
             Mat.Track(m);
-            PinnedMaterials.Add(m);
+            if (!PinnedMaterials.Contains(m))
+            {
+                PinnedMaterials.Add(m);
+            }
             return m;
         }
 
         private static Shader FindNoWobbleShader()
         {
-            if (_cachedNoWobbleShader != null) return _cachedNoWobbleShader;
-            if (_searchedNoWobbleShader) return null;
-            _searchedNoWobbleShader = true;
+            if (IsShaderHealthy(_cachedNoWobbleShader)) return _cachedNoWobbleShader;
+            _cachedNoWobbleShader = null;
 
             Material rockMat = Mat.Find("slimeRockSpikecrown_NoWobble");
             if (rockMat == null) rockMat = Mat.Find("slimeRockSpikeball");
             if (rockMat != null)
             {
                 Shader rsh = rockMat.shader;
-                if (rsh != null && rsh.isSupported && rsh.name == "SR/AMP/Slime/Body_NoWobble")
+                if (IsShaderHealthy(rsh) && rsh.name == "SR/AMP/Slime/Body_NoWobble")
                 {
                     _cachedNoWobbleShader = rsh;
                     return _cachedNoWobbleShader;
@@ -1044,7 +1156,7 @@ namespace TsundereSlime
                 for (int i = 0; i < allShaders.Length; i++)
                 {
                     Shader s = allShaders[i];
-                    if (s != null && s.isSupported && s.name == "SR/AMP/Slime/Body_NoWobble")
+                    if (IsShaderHealthy(s) && s.name == "SR/AMP/Slime/Body_NoWobble")
                     {
                         _cachedNoWobbleShader = s;
                         return _cachedNoWobbleShader;
@@ -1137,6 +1249,20 @@ namespace TsundereSlime
                 }
             }
             entry.Props = null;
+        }
+
+        private static void DestroyPartialArray(GameObject[] arr, int count)
+        {
+            if (arr == null) return;
+            for (int i = 0; i < count && i < arr.Length; i++)
+            {
+                GameObject go = arr[i];
+                if (go != null)
+                {
+                    Object.Destroy(go);
+                    arr[i] = null;
+                }
+            }
         }
 
         private static void DestroyCrumbAt(int idx)

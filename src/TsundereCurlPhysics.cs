@@ -144,6 +144,18 @@ namespace TsundereSlime
             public float BiasHoldRemaining;
             public float BiasBlend;
 
+            // Active 3D Absurd Theater skit coupling state
+            public string ActiveSkitKey;
+            public float SkitElapsed;
+            public bool BonkImpactTriggered;
+            public bool BonkRecoveryTriggered;
+            public float BonkRecoveryAt;
+            public bool SkitPulseTriggered;
+            public float SkitShockwaveTimer;
+            public bool ZaWarudoFrozen;
+            public bool ZaWarudoWasFrozen;
+            public bool ZaWarudoSnapTriggered;
+
             // Clamped effective visual pose (spring + high-frequency flutter)
             public float EffNegDispY;
             public float EffPosDispY;
@@ -422,10 +434,11 @@ namespace TsundereSlime
             float twistDeg = 0.5f * (rig.EffNegTwist + rig.EffPosTwist);
             float velY = 0.5f * (rig.CurlNegX.VelY + rig.CurlPosX.VelY);
             float ruffleRem = rig.RuffleDuration > rig.RuffleElapsed ? (rig.RuffleDuration - rig.RuffleElapsed) : 0f;
+            string skitLabel = !string.IsNullOrEmpty(rig.ActiveSkitKey) ? rig.ActiveSkitKey : "none";
 
             return string.Format(
                 CultureInfo.InvariantCulture,
-                "rig={0} scale={1:F2} dispY={2:F4} (L={3:F4},R={4:F4}) flareDeg={5:F2} (L={6:F2},R={7:F2}) pitchDeg={8:F2} twistDeg={9:F2} velY={10:F3} ahogePitch={11:F2} ruffle={12:F2}s bias={13:F2} maxAbsDispY={14:F4} maxFlareDeg={15:F2}",
+                "rig={0} scale={1:F2} dispY={2:F4} (L={3:F4},R={4:F4}) flareDeg={5:F2} (L={6:F2},R={7:F2}) pitchDeg={8:F2} twistDeg={9:F2} velY={10:F3} ahogePitch={11:F2} ruffle={12:F2}s bias={13:F2} skit={14} maxAbsDispY={15:F4} maxFlareDeg={16:F2}",
                 rig.SlimeGo.name,
                 scale,
                 dispY,
@@ -440,6 +453,7 @@ namespace TsundereSlime
                 rig.EffAhogePitch,
                 ruffleRem,
                 rig.BiasBlend,
+                skitLabel,
                 maxAbsDispY,
                 maxFlareDeg);
         }
@@ -855,24 +869,389 @@ namespace TsundereSlime
             float flareTarget = rig.BiasFlareDeg * biasWeight;
             float pitchBias = rig.BiasPitchDeg * biasWeight;
 
-            // Jump takeoff: curls lag downward & tuck slightly inward
-            if (la.y > 0f && lv.y > 0.4f)
+            // Query 3D Absurd Prop Theater so drill-curls & ahoge physically react to active 3D skits
+            string activeSkitKey = null;
+            bool hasTheaterSkit = false;
+            if (rig.SlimeGo != null)
             {
-                float accelFactor = Mathf.Clamp01(la.y * 0.045f);
-                float velFactor = Mathf.Clamp01((lv.y - 0.4f) * 0.45f) * 0.65f;
-                float takeoffBlend = accelFactor > velFactor ? accelFactor : velFactor;
-                targetY -= 0.09f * takeoffBlend;
-                flareTarget -= 2.5f * takeoffBlend;
+                try
+                {
+                    hasTheaterSkit = TsundereAbsurdTheater.IsActiveOn(rig.SlimeGo, out activeSkitKey);
+                }
+                catch
+                {
+                    hasTheaterSkit = false;
+                    activeSkitKey = null;
+                }
             }
-            else if (lv.y > 0.4f)
+
+            bool suppressGravityTakeoff = false;
+            bool zaWarudoFreeze = false;
+            float skitNegLiftAdd = 0f;
+            float skitPosLiftAdd = 0f;
+            float skitNegFlareAdd = 0f;
+            float skitPosFlareAdd = 0f;
+            float skitPitchAdd = 0f;
+            float skitNegTwistAdd = 0f;
+            float skitPosTwistAdd = 0f;
+            float skitAhogeLiftAdd = 0f;
+            float skitAhogePitchAdd = 0f;
+            float skitAhogeRollAdd = 0f;
+            float airplaneJetTurb = 0f;
+            float helicopterRotorTurb = 0f;
+            float shockwaveTremor = 0f;
+            float bonkSpringWobble = 0f;
+
+            if (hasTheaterSkit && !string.IsNullOrEmpty(activeSkitKey))
             {
-                float riseBlend = Mathf.Clamp01((lv.y - 0.4f) * 0.28f);
-                targetY -= 0.05f * riseBlend;
-                flareTarget -= 1.4f * riseBlend;
+                if (!string.Equals(rig.ActiveSkitKey, activeSkitKey, StringComparison.Ordinal))
+                {
+                    rig.ActiveSkitKey = activeSkitKey;
+                    rig.SkitElapsed = 0f;
+                    rig.BonkImpactTriggered = false;
+                    rig.BonkRecoveryTriggered = false;
+                    rig.BonkRecoveryAt = 0f;
+                    rig.SkitPulseTriggered = false;
+                    rig.SkitShockwaveTimer = 0f;
+                    rig.ZaWarudoFrozen = false;
+                    rig.ZaWarudoWasFrozen = false;
+                    rig.ZaWarudoSnapTriggered = false;
+                }
+                else
+                {
+                    rig.SkitElapsed += dt;
+                }
+
+                if (rig.SkitShockwaveTimer > 0f)
+                {
+                    rig.SkitShockwaveTimer -= dt;
+                    if (rig.SkitShockwaveTimer < 0f)
+                    {
+                        rig.SkitShockwaveTimer = 0f;
+                    }
+                }
+
+                if (string.Equals(activeSkitKey, "airplane", StringComparison.Ordinal))
+                {
+                    // High-frequency jet-wash turbulence whipping curls backward during dive & crash impact
+                    float rawScaleY = Mathf.Max(0.15f, slimeRoot.lossyScale.y);
+                    Vector3 canonScale = TsundereChoreography.ResolveCanonicalBaseScale(rig.SlimeGo);
+                    float canonY = Mathf.Max(0.5f, canonScale.y);
+                    float crashSquash = Mathf.Clamp01((0.92f * canonY - rawScaleY) / (0.40f * canonY));
+                    float diveRamp = Mathf.Clamp01(0.45f + rig.SkitElapsed * 0.28f);
+                    float jetWash = Mathf.Clamp(diveRamp + crashSquash * 0.75f + (ruffleEnv > 0f ? 0.35f : 0f), 0f, 1.35f);
+
+                    skitPitchAdd = 15.5f * Mathf.Min(1.15f, jetWash);
+                    skitNegLiftAdd = 0.062f * jetWash;
+                    skitPosLiftAdd = 0.056f * jetWash;
+                    skitNegFlareAdd = 10.5f * jetWash;
+                    skitPosFlareAdd = 12.0f * jetWash;
+                    skitAhogePitchAdd = -16.5f * Mathf.Min(1.15f, jetWash);
+                    airplaneJetTurb = jetWash;
+                }
+                else if (string.Equals(activeSkitKey, "ufo", StringComparison.Ordinal))
+                {
+                    // Zero-gravity tractor-beam buoyancy lifting curls & ahoge gently upward
+                    suppressGravityTakeoff = true;
+                    float beamRamp = Mathf.Clamp01(rig.SkitElapsed / 0.45f);
+                    float waveNeg = Mathf.Sin(rig.SkitElapsed * (2f * Mathf.PI * 2.10f));
+                    float wavePos = Mathf.Sin(rig.SkitElapsed * (2f * Mathf.PI * 2.45f) + 1.35f);
+                    float waveAh = Mathf.Sin(rig.SkitElapsed * (2f * Mathf.PI * 2.80f) + 0.70f);
+
+                    skitNegLiftAdd = (0.095f + 0.028f * waveNeg) * beamRamp;
+                    skitPosLiftAdd = (0.092f + 0.028f * wavePos) * beamRamp;
+                    skitNegFlareAdd = (9.5f + 4.2f * waveNeg) * beamRamp;
+                    skitPosFlareAdd = (9.5f + 4.2f * wavePos) * beamRamp;
+                    skitNegTwistAdd = 6.5f * Mathf.Cos(rig.SkitElapsed * 3.8f) * beamRamp;
+                    skitPosTwistAdd = -6.5f * Mathf.Cos(rig.SkitElapsed * 4.1f + 0.9f) * beamRamp;
+                    skitAhogeLiftAdd = (0.044f + 0.014f * waveAh) * beamRamp;
+                    skitAhogeRollAdd = 8.5f * waveAh * beamRamp;
+                }
+                else if (string.Equals(activeSkitKey, "scooter", StringComparison.Ordinal))
+                {
+                    // Centrifugal outward curve sweep while leaning through drift laps
+                    float rawRoll = Mathf.DeltaAngle(0f, slimeRoot.eulerAngles.z);
+                    float leanNorm = Mathf.Clamp(Mathf.Abs(rawRoll) / 25f, 0f, 1.25f);
+                    float spinNorm = Mathf.Clamp(Mathf.Abs(yv) / 310f, 0f, 1.50f);
+                    float driftIntensity = leanNorm > spinNorm ? leanNorm : Mathf.Min(1.25f, spinNorm);
+                    float turnSign = yv >= 0f ? 1f : -1f;
+                    float deckRipple = Mathf.Sin(rig.SkitElapsed * (2f * Mathf.PI * 11.5f)) * Mathf.Min(1f, driftIntensity);
+
+                    skitNegFlareAdd = (turnSign > 0f ? 12.5f : 7.5f) * driftIntensity;
+                    skitPosFlareAdd = (turnSign < 0f ? 12.5f : 7.5f) * driftIntensity;
+                    skitNegLiftAdd = 0.048f * driftIntensity + 0.015f * deckRipple;
+                    skitPosLiftAdd = 0.042f * driftIntensity - 0.013f * deckRipple;
+                    skitPitchAdd = 21.0f * Mathf.Min(1.0f, driftIntensity);
+                    skitNegTwistAdd = -turnSign * 11.0f * Mathf.Min(1.2f, driftIntensity);
+                    skitPosTwistAdd = -turnSign * 11.0f * Mathf.Min(1.2f, driftIntensity);
+                    skitAhogePitchAdd = -10.5f * Mathf.Min(1.0f, driftIntensity);
+                    skitAhogeRollAdd = turnSign * 12.0f * Mathf.Min(1.1f, driftIntensity);
+                }
+                else if (string.Equals(activeSkitKey, "bonk", StringComparison.Ordinal) ||
+                         string.Equals(activeSkitKey, "anvil", StringComparison.Ordinal) ||
+                         string.Equals(activeSkitKey, "metalpipe", StringComparison.Ordinal))
+                {
+                    // Sharp radial outward impact splay + springy wobble on bonk / 100t anvil crush / steel pipe clang!
+                    bool isPipe = string.Equals(activeSkitKey, "metalpipe", StringComparison.Ordinal);
+                    float rawScaleY = Mathf.Max(0.15f, slimeRoot.lossyScale.y);
+                    Vector3 canonScale = TsundereChoreography.ResolveCanonicalBaseScale(rig.SlimeGo);
+                    float canonY = Mathf.Max(0.5f, canonScale.y);
+                    float pancakeFlat = Mathf.Clamp01((0.88f * canonY - rawScaleY) / (0.48f * canonY));
+
+                    bool impactReady = isPipe
+                        ? (pancakeFlat > 0.14f || rig.SkitElapsed >= 0.36f)
+                        : (pancakeFlat > 0.28f || rig.SkitElapsed >= 0.52f);
+
+                    if (!rig.BonkImpactTriggered && impactReady)
+                    {
+                        rig.BonkImpactTriggered = true;
+                        if (isPipe)
+                        {
+                            rig.BonkRecoveryAt = rig.SkitElapsed;
+                        }
+                        float downScale = isPipe ? 1.55f : 1.95f;
+                        float splayKick = isPipe ? 210f : 200f;
+                        rig.CurlNegX.VelY = Mathf.Clamp(rig.CurlNegX.VelY - downScale, -2.85f, 2.85f);
+                        rig.CurlPosX.VelY = Mathf.Clamp(rig.CurlPosX.VelY - downScale * 0.96f, -2.85f, 2.85f);
+                        rig.CurlNegX.FlareVel = Mathf.Clamp(rig.CurlNegX.FlareVel + splayKick, -190f, 220f);
+                        rig.CurlPosX.FlareVel = Mathf.Clamp(rig.CurlPosX.FlareVel + splayKick * 1.05f, -190f, 220f);
+                        rig.CurlNegX.TwistVel = Mathf.Clamp(rig.CurlNegX.TwistVel - 112f, -160f, 160f);
+                        rig.CurlPosX.TwistVel = Mathf.Clamp(rig.CurlPosX.TwistVel + 112f, -160f, 160f);
+                        rig.Ahoge.VelY = Mathf.Clamp(rig.Ahoge.VelY - 1.35f, -1.7f, 1.7f);
+                        rig.Ahoge.PitchVel = Mathf.Clamp(rig.Ahoge.PitchVel + 145f, -200f, 200f);
+                    }
+
+                    if (pancakeFlat > 0.05f)
+                    {
+                        float dizzy = Mathf.Sin(rig.SkitElapsed * (2f * Mathf.PI * 3.8f));
+                        skitNegFlareAdd = 18.5f * pancakeFlat + 3.0f * dizzy * pancakeFlat;
+                        skitPosFlareAdd = 18.5f * pancakeFlat - 3.0f * dizzy * pancakeFlat;
+                        skitNegLiftAdd = -0.065f * pancakeFlat;
+                        skitPosLiftAdd = -0.065f * pancakeFlat;
+                        skitNegTwistAdd = (-10.0f + 5.5f * dizzy) * pancakeFlat;
+                        skitPosTwistAdd = (10.0f + 5.5f * dizzy) * pancakeFlat;
+                        skitAhogeLiftAdd = -0.045f * pancakeFlat;
+                        skitAhogePitchAdd = 16.0f * pancakeFlat;
+                        skitAhogeRollAdd = 11.0f * dizzy * pancakeFlat;
+                    }
+
+                    if (isPipe && rig.BonkImpactTriggered)
+                    {
+                        // Crisp acoustic steel-pipe clang ringing wobble (14.5 Hz decaying ring)
+                        float clangAge = rig.SkitElapsed - rig.BonkRecoveryAt;
+                        if (clangAge >= 0f && clangAge < 1.15f)
+                        {
+                            bonkSpringWobble = 1.15f * Mathf.Exp(-clangAge * 3.4f) * Mathf.Sin(clangAge * (2f * Mathf.PI * 14.5f));
+                        }
+                    }
+                    else
+                    {
+                        if (rig.BonkImpactTriggered && !rig.BonkRecoveryTriggered && pancakeFlat < 0.18f && rig.SkitElapsed > 0.65f)
+                        {
+                            rig.BonkRecoveryTriggered = true;
+                            rig.BonkRecoveryAt = rig.SkitElapsed;
+                            rig.CurlNegX.VelY = Mathf.Clamp(rig.CurlNegX.VelY + 2.15f, -2.85f, 2.85f);
+                            rig.CurlPosX.VelY = Mathf.Clamp(rig.CurlPosX.VelY + 2.02f, -2.85f, 2.85f);
+                            rig.CurlNegX.FlareVel = Mathf.Clamp(rig.CurlNegX.FlareVel - 95f, -190f, 220f);
+                            rig.CurlPosX.FlareVel = Mathf.Clamp(rig.CurlPosX.FlareVel - 88f, -190f, 220f);
+                            rig.Ahoge.VelY = Mathf.Clamp(rig.Ahoge.VelY + 1.25f, -1.7f, 1.7f);
+                            rig.Ahoge.PitchVel = Mathf.Clamp(rig.Ahoge.PitchVel - 130f, -200f, 200f);
+                        }
+
+                        if (rig.BonkRecoveryTriggered)
+                        {
+                            float recAge = rig.SkitElapsed - rig.BonkRecoveryAt;
+                            if (recAge >= 0f && recAge < 0.75f)
+                            {
+                                bonkSpringWobble = Mathf.Exp(-recAge * 4.6f) * Mathf.Sin(recAge * (2f * Mathf.PI * 9.5f));
+                            }
+                        }
+                    }
+                }
+                else if (string.Equals(activeSkitKey, "helicopter", StringComparison.Ordinal))
+                {
+                    // Fast rotor-downwash centrifugal outward splay + high-frequency 28 Hz flutter
+                    suppressGravityTakeoff = true;
+                    float rotorRamp = Mathf.Clamp01(rig.SkitElapsed / 0.32f);
+
+                    skitNegFlareAdd = 17.5f * rotorRamp;
+                    skitPosFlareAdd = 18.2f * rotorRamp;
+                    skitNegLiftAdd = 0.046f * rotorRamp;
+                    skitPosLiftAdd = 0.042f * rotorRamp;
+                    skitPitchAdd = 5.5f * rotorRamp;
+                    skitNegTwistAdd = -11.5f * rotorRamp;
+                    skitPosTwistAdd = -11.5f * rotorRamp;
+                    skitAhogeLiftAdd = -0.025f * rotorRamp;
+                    skitAhogePitchAdd = -8.5f * rotorRamp;
+                    helicopterRotorTurb = rotorRamp;
+                }
+                else if (string.Equals(activeSkitKey, "zawarudo", StringComparison.Ordinal))
+                {
+                    // Crisp time-stop freeze: dramatic launch billow -> mid-skit motionless freeze -> snap-back on resume!
+                    if (!rig.SkitPulseTriggered && rig.SkitElapsed < 0.24f)
+                    {
+                        rig.SkitPulseTriggered = true;
+                        rig.CurlNegX.VelY = Mathf.Clamp(rig.CurlNegX.VelY + 1.45f, -2.85f, 2.85f);
+                        rig.CurlPosX.VelY = Mathf.Clamp(rig.CurlPosX.VelY + 1.38f, -2.85f, 2.85f);
+                        rig.CurlNegX.FlareVel = Mathf.Clamp(rig.CurlNegX.FlareVel + 155f, -190f, 220f);
+                        rig.CurlPosX.FlareVel = Mathf.Clamp(rig.CurlPosX.FlareVel + 165f, -190f, 220f);
+                        rig.CurlNegX.PitchVel = Mathf.Clamp(rig.CurlNegX.PitchVel + 58f, -160f, 160f);
+                        rig.CurlPosX.PitchVel = Mathf.Clamp(rig.CurlPosX.PitchVel + 52f, -160f, 160f);
+                        rig.Ahoge.PitchVel = Mathf.Clamp(rig.Ahoge.PitchVel - 85f, -200f, 200f);
+                    }
+
+                    float linSpeedSq = lv.sqrMagnitude;
+                    bool steadyZeroVel = rig.SkitElapsed >= 0.24f && linSpeedSq < 0.10f && Mathf.Abs(yv) < 18f;
+                    bool midWindowFallback = !rig.ZaWarudoSnapTriggered &&
+                                             rig.SkitElapsed >= 0.72f &&
+                                             rig.SkitElapsed <= 2.85f &&
+                                             linSpeedSq < 0.75f;
+
+                    if (!rig.ZaWarudoSnapTriggered && (steadyZeroVel || midWindowFallback))
+                    {
+                        zaWarudoFreeze = true;
+                        rig.ZaWarudoFrozen = true;
+                        rig.ZaWarudoWasFrozen = true;
+                        suppressGravityTakeoff = true;
+                    }
+                    else if (rig.ZaWarudoWasFrozen && rig.ZaWarudoFrozen && !rig.ZaWarudoSnapTriggered)
+                    {
+                        // Time resumes: snap curls sharply back into live motion!
+                        rig.ZaWarudoFrozen = false;
+                        rig.ZaWarudoSnapTriggered = true;
+                        rig.BonkRecoveryAt = rig.SkitElapsed;
+
+                        rig.CurlNegX.VelY = Mathf.Clamp(rig.CurlNegX.VelY - 1.50f, -2.85f, 2.85f);
+                        rig.CurlPosX.VelY = Mathf.Clamp(rig.CurlPosX.VelY - 1.42f, -2.85f, 2.85f);
+                        rig.CurlNegX.FlareVel = Mathf.Clamp(rig.CurlNegX.FlareVel + 130f, -190f, 220f);
+                        rig.CurlPosX.FlareVel = Mathf.Clamp(rig.CurlPosX.FlareVel + 138f, -190f, 220f);
+                        rig.CurlNegX.PitchVel = Mathf.Clamp(rig.CurlNegX.PitchVel - 72f, -160f, 160f);
+                        rig.CurlPosX.PitchVel = Mathf.Clamp(rig.CurlPosX.PitchVel - 66f, -160f, 160f);
+                        rig.Ahoge.VelY = Mathf.Clamp(rig.Ahoge.VelY - 0.85f, -1.7f, 1.7f);
+                        rig.Ahoge.PitchVel = Mathf.Clamp(rig.Ahoge.PitchVel + 105f, -200f, 200f);
+                    }
+
+                    if (rig.ZaWarudoSnapTriggered)
+                    {
+                        float snapAge = rig.SkitElapsed - rig.BonkRecoveryAt;
+                        if (snapAge >= 0f && snapAge < 0.55f)
+                        {
+                            bonkSpringWobble = 0.75f * Mathf.Exp(-snapAge * 5.2f) * Mathf.Sin(snapAge * (2f * Mathf.PI * 10.5f));
+                        }
+                    }
+                }
+                else if (string.Equals(activeSkitKey, "wings", StringComparison.Ordinal))
+                {
+                    // Soft buoyant magical-girl anti-gravity lift & gentle fairy-wing flutter sway
+                    suppressGravityTakeoff = true;
+                    float wingRamp = Mathf.Clamp01(rig.SkitElapsed / 0.40f);
+                    float flap = Mathf.Sin(rig.SkitElapsed * (2f * Mathf.PI * 3.2f));
+                    float shimmer = Mathf.Sin(rig.SkitElapsed * (2f * Mathf.PI * 6.4f) + 0.8f);
+
+                    skitNegLiftAdd = (0.102f + 0.026f * flap) * wingRamp;
+                    skitPosLiftAdd = (0.102f + 0.026f * flap) * wingRamp;
+                    skitNegFlareAdd = (13.0f + 4.8f * flap + 1.6f * shimmer) * wingRamp;
+                    skitPosFlareAdd = (13.0f + 4.8f * flap - 1.6f * shimmer) * wingRamp;
+                    skitPitchAdd = (4.5f + 3.5f * Mathf.Cos(rig.SkitElapsed * (2f * Mathf.PI * 3.2f))) * wingRamp;
+                    skitNegTwistAdd = 5.5f * shimmer * wingRamp;
+                    skitPosTwistAdd = -5.5f * shimmer * wingRamp;
+                    skitAhogeLiftAdd = (0.042f + 0.012f * flap) * wingRamp;
+                    skitAhogeRollAdd = 7.0f * shimmer * wingRamp;
+                }
+                else if (string.Equals(activeSkitKey, "titan", StringComparison.Ordinal) ||
+                         string.Equals(activeSkitKey, "nuke", StringComparison.Ordinal))
+                {
+                    // Dramatic upward shockwave blowback pulse on lightning strike / nuclear button detonation
+                    bool isTitan = string.Equals(activeSkitKey, "titan", StringComparison.Ordinal);
+                    float rawScaleY = Mathf.Max(0.15f, slimeRoot.lossyScale.y);
+                    Vector3 canonScale = TsundereChoreography.ResolveCanonicalBaseScale(rig.SlimeGo);
+                    float canonY = Mathf.Max(0.5f, canonScale.y);
+
+                    bool triggerBlast = isTitan
+                        ? (rawScaleY > 1.07f * canonY || rig.SkitElapsed >= 0.22f)
+                        : (rig.SkitElapsed >= 0.48f);
+
+                    if (!rig.SkitPulseTriggered && triggerBlast)
+                    {
+                        rig.SkitPulseTriggered = true;
+                        rig.SkitShockwaveTimer = 1.25f;
+
+                        rig.CurlNegX.VelY = Mathf.Clamp(rig.CurlNegX.VelY + 2.45f, -2.85f, 2.85f);
+                        rig.CurlPosX.VelY = Mathf.Clamp(rig.CurlPosX.VelY + 2.32f, -2.85f, 2.85f);
+                        rig.CurlNegX.FlareVel = Mathf.Clamp(rig.CurlNegX.FlareVel + 205f, -190f, 220f);
+                        rig.CurlPosX.FlareVel = Mathf.Clamp(rig.CurlPosX.FlareVel + 215f, -190f, 220f);
+                        rig.CurlNegX.PitchVel = Mathf.Clamp(rig.CurlNegX.PitchVel + 118f, -160f, 160f);
+                        rig.CurlPosX.PitchVel = Mathf.Clamp(rig.CurlPosX.PitchVel + 108f, -160f, 160f);
+                        rig.Ahoge.VelY = Mathf.Clamp(rig.Ahoge.VelY + 1.45f, -1.7f, 1.7f);
+                        rig.Ahoge.PitchVel = Mathf.Clamp(rig.Ahoge.PitchVel - 165f, -200f, 200f);
+                    }
+
+                    float blastPulse = rig.SkitShockwaveTimer > 0f ? Mathf.Clamp01(rig.SkitShockwaveTimer / 1.25f) : 0f;
+                    float steamUpdraft = rig.SkitPulseTriggered ? (0.35f + 0.65f * blastPulse) : 0f;
+
+                    skitNegLiftAdd = 0.125f * steamUpdraft;
+                    skitPosLiftAdd = 0.120f * steamUpdraft;
+                    skitNegFlareAdd = 19.0f * steamUpdraft;
+                    skitPosFlareAdd = 19.8f * steamUpdraft;
+                    skitPitchAdd = 16.5f * steamUpdraft;
+                    skitAhogeLiftAdd = 0.048f * steamUpdraft;
+                    skitAhogePitchAdd = -18.5f * steamUpdraft;
+                    shockwaveTremor = steamUpdraft;
+                }
+                else if (string.Equals(activeSkitKey, "raincloud", StringComparison.Ordinal))
+                {
+                    // Sad heavy rain-soaked curl droop (-12 deg downward droop + slow cold shiver)
+                    float rainRamp = Mathf.Clamp01(rig.SkitElapsed / 0.45f);
+                    float shiverBurst = 0.45f + 0.55f * Mathf.Max(0f, Mathf.Sin(rig.SkitElapsed * (2f * Mathf.PI * 0.90f)));
+                    float shiverWave = Mathf.Sin(rig.SkitElapsed * (2f * Mathf.PI * 5.5f)) * shiverBurst * rainRamp;
+
+                    skitNegLiftAdd = (-0.105f + 0.008f * shiverWave) * rainRamp;
+                    skitPosLiftAdd = (-0.105f - 0.008f * shiverWave) * rainRamp;
+                    skitNegFlareAdd = -3.0f * rainRamp + 1.6f * shiverWave;
+                    skitPosFlareAdd = -3.0f * rainRamp - 1.6f * shiverWave;
+                    skitPitchAdd = -12.0f * rainRamp;
+                    skitNegTwistAdd = 2.8f * shiverWave;
+                    skitPosTwistAdd = -2.8f * shiverWave;
+                    skitAhogeLiftAdd = -0.045f * rainRamp;
+                    skitAhogePitchAdd = 15.0f * rainRamp;
+                    skitAhogeRollAdd = 3.5f * shiverWave;
+                }
+            }
+            else
+            {
+                rig.ActiveSkitKey = null;
+                rig.SkitElapsed = 0f;
+                rig.BonkImpactTriggered = false;
+                rig.BonkRecoveryTriggered = false;
+                rig.BonkRecoveryAt = 0f;
+                rig.SkitPulseTriggered = false;
+                rig.SkitShockwaveTimer = 0f;
+                rig.ZaWarudoFrozen = false;
+                rig.ZaWarudoWasFrozen = false;
+                rig.ZaWarudoSnapTriggered = false;
+            }
+
+            // Jump takeoff: curls lag downward & tuck slightly inward
+            if (!suppressGravityTakeoff)
+            {
+                if (la.y > 0f && lv.y > 0.4f)
+                {
+                    float accelFactor = Mathf.Clamp01(la.y * 0.045f);
+                    float velFactor = Mathf.Clamp01((lv.y - 0.4f) * 0.45f) * 0.65f;
+                    float takeoffBlend = accelFactor > velFactor ? accelFactor : velFactor;
+                    targetY -= 0.09f * takeoffBlend;
+                    flareTarget -= 2.5f * takeoffBlend;
+                }
+                else if (lv.y > 0.4f)
+                {
+                    float riseBlend = Mathf.Clamp01((lv.y - 0.4f) * 0.28f);
+                    targetY -= 0.05f * riseBlend;
+                    flareTarget -= 1.4f * riseBlend;
+                }
             }
 
             // Airborne / Falling: curls lift upward & flare outward
-            if (lv.y < -0.25f)
+            if (lv.y < -0.25f && !suppressGravityTakeoff)
             {
                 targetY += Mathf.Clamp(-lv.y * 0.055f, 0f, 0.15f);
                 flareTarget += Mathf.Clamp(-lv.y * 6.5f, 0f, 21f);
@@ -882,21 +1261,23 @@ namespace TsundereSlime
             flareTarget += Mathf.Clamp(Mathf.Abs(yv) * 0.045f, 0f, 16f);
 
             // Sustained aerodynamic lift & outward billow during wind-shockwave ruffle
-            float negTargetY = targetY;
-            float posTargetY = targetY;
-            float negRuffleFlare = 0f;
-            float posRuffleFlare = 0f;
+            float negTargetY = targetY + skitNegLiftAdd;
+            float posTargetY = targetY + skitPosLiftAdd;
+            float negRuffleFlare = skitNegFlareAdd;
+            float posRuffleFlare = skitPosFlareAdd;
             if (ruffleEnv > 0f)
             {
                 negTargetY += 0.075f * ruffleEnv;
                 posTargetY += 0.068f * ruffleEnv;
-                negRuffleFlare = 13.5f * ruffleEnv;
-                posRuffleFlare = 15.0f * ruffleEnv;
+                negRuffleFlare += 13.5f * ruffleEnv;
+                posRuffleFlare += 15.0f * ruffleEnv;
             }
 
             // Horizontal forward/backward acceleration & drag drive X-pitch; yaw velocity drives Y-twist
-            float pitchTarget = Mathf.Clamp(la.z * 0.52f + lv.z * 1.55f + pitchBias, MinPitchDeg, MaxPitchDeg);
-            float twistTarget = Mathf.Clamp(-yv * 0.055f, -MaxAbsTwistDeg, MaxAbsTwistDeg);
+            float pitchTarget = Mathf.Clamp(la.z * 0.52f + lv.z * 1.55f + pitchBias + skitPitchAdd, MinPitchDeg, MaxPitchDeg);
+            float baseTwistTarget = -yv * 0.055f;
+            float negTwistTarget = Mathf.Clamp(baseTwistTarget + skitNegTwistAdd, -MaxAbsTwistDeg, MaxAbsTwistDeg);
+            float posTwistTarget = Mathf.Clamp(baseTwistTarget + skitPosTwistAdd, -MaxAbsTwistDeg, MaxAbsTwistDeg);
 
             // Mild lateral acceleration sway per side
             float negFlareTarget = Mathf.Clamp(flareTarget + negRuffleFlare + Mathf.Clamp(la.x * 0.32f, -2.0f, 6.0f), MinFlareDeg, MaxFlareDeg);
@@ -905,27 +1286,62 @@ namespace TsundereSlime
             float clampedPosTargetY = Mathf.Clamp(posTargetY, MinDispY, MaxDispY);
 
             // Ahoge targets (upright crown tuft: +Pitch tilts forward +Z, +Roll tilts toward -X)
-            float ahogeTargetY = Mathf.Clamp(targetY * 0.45f + 0.024f * ruffleEnv, MinAhogeDispY, MaxAhogeDispY);
+            float ahogeTargetY = Mathf.Clamp(targetY * 0.45f + 0.024f * ruffleEnv + skitAhogeLiftAdd, MinAhogeDispY, MaxAhogeDispY);
             float ahogePitchTarget = Mathf.Clamp(
-                -la.z * 0.48f - lv.z * 1.4f - lv.y * 2.1f + pitchBias * 0.7f - 11.0f * ruffleEnv,
+                -la.z * 0.48f - lv.z * 1.4f - lv.y * 2.1f + pitchBias * 0.7f - 11.0f * ruffleEnv + skitAhogePitchAdd,
                 MinAhogePitchDeg,
                 MaxAhogePitchDeg);
-            float ahogeRollTarget = Mathf.Clamp(la.x * 0.55f + yv * 0.038f, -MaxAbsAhogeRollDeg, MaxAbsAhogeRollDeg);
+            float ahogeRollTarget = Mathf.Clamp(la.x * 0.55f + yv * 0.038f + skitAhogeRollAdd, -MaxAbsAhogeRollDeg, MaxAbsAhogeRollDeg);
+            float ahogeTwistTarget = Mathf.Clamp(baseTwistTarget * 0.5f, -MaxAbsTwistDeg, MaxAbsTwistDeg);
 
             // Substep twice when dt > 0.018f (h = Mathf.Min(dt, 0.04f) * 0.5f)
             float clampedDt = Mathf.Min(dt, 0.04f);
             int substeps = dt > 0.018f ? 2 : 1;
             float h = substeps == 2 ? clampedDt * 0.5f : clampedDt;
 
-            for (int step = 0; step < substeps; step++)
+            if (zaWarudoFreeze)
             {
-                IntegrateCurl(rig.CurlNegX, clampedNegTargetY, negFlareTarget, pitchTarget, twistTarget, h);
-                IntegrateCurl(rig.CurlPosX, clampedPosTargetY, posFlareTarget, pitchTarget, twistTarget, h);
-                IntegrateAhoge(rig.Ahoge, ahogeTargetY, ahogeRollTarget, ahogePitchTarget, twistTarget * 0.5f, h);
+                // Damp all curl & ahoge velocities smoothly to near-zero and lock suspended mid-air pose
+                float freezeDamp = Mathf.Exp(-clampedDt * 36f);
+                DampChannelForTimeStop(rig.CurlNegX, freezeDamp, clampedDt, MinDispY, MaxDispY, MinFlareDeg, MaxFlareDeg, MinPitchDeg, MaxPitchDeg);
+                DampChannelForTimeStop(rig.CurlPosX, freezeDamp, clampedDt, MinDispY, MaxDispY, MinFlareDeg, MaxFlareDeg, MinPitchDeg, MaxPitchDeg);
+                DampChannelForTimeStop(rig.Ahoge, freezeDamp, clampedDt, MinAhogeDispY, MaxAhogeDispY, -MaxAbsAhogeRollDeg, MaxAbsAhogeRollDeg, MinAhogePitchDeg, MaxAhogePitchDeg);
+                ruffleEnv = 0f;
+            }
+            else
+            {
+                for (int step = 0; step < substeps; step++)
+                {
+                    IntegrateCurl(rig.CurlNegX, clampedNegTargetY, negFlareTarget, pitchTarget, negTwistTarget, h);
+                    IntegrateCurl(rig.CurlPosX, clampedPosTargetY, posFlareTarget, pitchTarget, posTwistTarget, h);
+                    IntegrateAhoge(rig.Ahoge, ahogeTargetY, ahogeRollTarget, ahogePitchTarget, ahogeTwistTarget, h);
+                }
             }
 
-            ApplyProxyTransforms(rig, ruffleEnv);
+            ApplyProxyTransforms(rig, ruffleEnv, airplaneJetTurb, bonkSpringWobble, helicopterRotorTurb, shockwaveTremor);
             RecordPeakSample(rig, now);
+        }
+
+        private static void DampChannelForTimeStop(
+            SpringChannel ch,
+            float dampFactor,
+            float dt,
+            float minY,
+            float maxY,
+            float minFlare,
+            float maxFlare,
+            float minPitch,
+            float maxPitch)
+        {
+            ch.VelY *= dampFactor;
+            ch.FlareVel *= dampFactor;
+            ch.PitchVel *= dampFactor;
+            ch.TwistVel *= dampFactor;
+
+            ch.DispY = Mathf.Clamp(ch.DispY + ch.VelY * dt, minY, maxY);
+            ch.FlareDeg = Mathf.Clamp(ch.FlareDeg + ch.FlareVel * dt, minFlare, maxFlare);
+            ch.PitchDeg = Mathf.Clamp(ch.PitchDeg + ch.PitchVel * dt, minPitch, maxPitch);
+            ch.TwistDeg = Mathf.Clamp(ch.TwistDeg + ch.TwistVel * dt, -MaxAbsTwistDeg, MaxAbsTwistDeg);
         }
 
         private static void IntegrateCurl(
@@ -1059,7 +1475,13 @@ namespace TsundereSlime
             }
         }
 
-        private static void ApplyProxyTransforms(CurlRig rig, float ruffleEnv = 0f)
+        private static void ApplyProxyTransforms(
+            CurlRig rig,
+            float ruffleEnv = 0f,
+            float airplaneJetTurb = 0f,
+            float bonkSpringWobble = 0f,
+            float helicopterRotorTurb = 0f,
+            float shockwaveTremor = 0f)
         {
             float flutNegY = 0f;
             float flutNegFlare = 0f;
@@ -1085,19 +1507,95 @@ namespace TsundereSlime
                 float wPos = t * (2f * Mathf.PI * 21.0f) + seed + 1.9f;
                 float wAh = t * (2f * Mathf.PI * 23.0f) + seed + 3.4f;
 
-                flutNegY = Mathf.Sin(wNeg) * 0.034f * ruffleEnv;
-                flutNegFlare = Mathf.Sin(wNeg + 0.7f) * 7.5f * ruffleEnv;
-                flutNegPitch = Mathf.Cos(wNeg * 0.85f) * 6.5f * ruffleEnv;
-                flutNegTwist = Mathf.Sin(wNeg * 1.15f + 1.1f) * 9.0f * ruffleEnv;
+                flutNegY += Mathf.Sin(wNeg) * 0.034f * ruffleEnv;
+                flutNegFlare += Mathf.Sin(wNeg + 0.7f) * 7.5f * ruffleEnv;
+                flutNegPitch += Mathf.Cos(wNeg * 0.85f) * 6.5f * ruffleEnv;
+                flutNegTwist += Mathf.Sin(wNeg * 1.15f + 1.1f) * 9.0f * ruffleEnv;
 
-                flutPosY = Mathf.Sin(wPos) * 0.032f * ruffleEnv;
-                flutPosFlare = Mathf.Sin(wPos + 1.3f) * 8.0f * ruffleEnv;
-                flutPosPitch = Mathf.Cos(wPos * 0.82f + 0.6f) * 6.8f * ruffleEnv;
-                flutPosTwist = Mathf.Sin(wPos * 1.12f + 2.2f) * 9.5f * ruffleEnv;
+                flutPosY += Mathf.Sin(wPos) * 0.032f * ruffleEnv;
+                flutPosFlare += Mathf.Sin(wPos + 1.3f) * 8.0f * ruffleEnv;
+                flutPosPitch += Mathf.Cos(wPos * 0.82f + 0.6f) * 6.8f * ruffleEnv;
+                flutPosTwist += Mathf.Sin(wPos * 1.12f + 2.2f) * 9.5f * ruffleEnv;
 
-                flutAhY = Mathf.Sin(wAh) * 0.018f * ruffleEnv;
-                flutAhRoll = Mathf.Sin(wAh + 0.5f) * 11.5f * ruffleEnv;
-                flutAhPitch = Mathf.Cos(wAh * 0.92f) * 10.5f * ruffleEnv;
+                flutAhY += Mathf.Sin(wAh) * 0.018f * ruffleEnv;
+                flutAhRoll += Mathf.Sin(wAh + 0.5f) * 11.5f * ruffleEnv;
+                flutAhPitch += Mathf.Cos(wAh * 0.92f) * 10.5f * ruffleEnv;
+            }
+
+            if (airplaneJetTurb > 0f)
+            {
+                float jt = rig.SkitElapsed;
+                float jNeg = jt * (2f * Mathf.PI * 26.0f);
+                float jPos = jt * (2f * Mathf.PI * 31.0f) + 1.4f;
+                float jAh = jt * (2f * Mathf.PI * 34.0f) + 2.7f;
+
+                flutNegY += Mathf.Sin(jNeg) * 0.022f * airplaneJetTurb;
+                flutNegFlare += Mathf.Sin(jNeg + 0.9f) * 5.0f * airplaneJetTurb;
+                flutNegPitch += (1.8f + Mathf.Cos(jNeg * 0.93f) * 5.2f) * airplaneJetTurb;
+                flutNegTwist += Mathf.Sin(jNeg * 1.11f + 0.4f) * 6.5f * airplaneJetTurb;
+
+                flutPosY += Mathf.Sin(jPos) * 0.020f * airplaneJetTurb;
+                flutPosFlare += Mathf.Sin(jPos + 1.5f) * 5.4f * airplaneJetTurb;
+                flutPosPitch += (1.8f + Mathf.Cos(jPos * 0.89f + 0.5f) * 5.5f) * airplaneJetTurb;
+                flutPosTwist += Mathf.Sin(jPos * 1.07f + 1.8f) * 6.8f * airplaneJetTurb;
+
+                flutAhY += Mathf.Sin(jAh) * 0.014f * airplaneJetTurb;
+                flutAhRoll += Mathf.Sin(jAh + 0.6f) * 8.5f * airplaneJetTurb;
+                flutAhPitch -= (2.2f + Mathf.Abs(Mathf.Cos(jAh * 0.95f)) * 7.5f) * airplaneJetTurb;
+            }
+
+            if (Mathf.Abs(bonkSpringWobble) > 1e-4f)
+            {
+                flutNegY += 0.036f * bonkSpringWobble;
+                flutPosY += 0.033f * bonkSpringWobble;
+                flutNegFlare -= 6.5f * bonkSpringWobble;
+                flutPosFlare -= 6.0f * bonkSpringWobble;
+                flutAhY += 0.018f * bonkSpringWobble;
+                flutAhPitch -= 8.0f * bonkSpringWobble;
+            }
+
+            if (helicopterRotorTurb > 0f)
+            {
+                // High-frequency 28 Hz rotor-downwash flutter
+                float ht = rig.SkitElapsed;
+                float hNeg = ht * (2f * Mathf.PI * 28.0f);
+                float hPos = ht * (2f * Mathf.PI * 28.8f) + 1.6f;
+                float hAh = ht * (2f * Mathf.PI * 30.5f) + 2.9f;
+
+                flutNegY += Mathf.Sin(hNeg) * 0.024f * helicopterRotorTurb;
+                flutNegFlare += Mathf.Sin(hNeg + 0.8f) * 5.8f * helicopterRotorTurb;
+                flutNegPitch += Mathf.Cos(hNeg * 0.94f) * 4.8f * helicopterRotorTurb;
+                flutNegTwist += Mathf.Sin(hNeg * 1.06f + 0.5f) * 6.2f * helicopterRotorTurb;
+
+                flutPosY += Mathf.Sin(hPos) * 0.023f * helicopterRotorTurb;
+                flutPosFlare += Mathf.Sin(hPos + 1.4f) * 6.0f * helicopterRotorTurb;
+                flutPosPitch += Mathf.Cos(hPos * 0.91f + 0.4f) * 5.0f * helicopterRotorTurb;
+                flutPosTwist += Mathf.Sin(hPos * 1.04f + 1.9f) * 6.4f * helicopterRotorTurb;
+
+                flutAhY += Mathf.Sin(hAh) * 0.012f * helicopterRotorTurb;
+                flutAhRoll += Mathf.Sin(hAh + 0.7f) * 7.5f * helicopterRotorTurb;
+                flutAhPitch += Mathf.Cos(hAh * 0.96f) * 6.0f * helicopterRotorTurb;
+            }
+
+            if (shockwaveTremor > 0f)
+            {
+                // Titan lightning / nuclear blast upward thermal shockwave tremor (22 Hz)
+                float st = rig.SkitElapsed;
+                float sNeg = st * (2f * Mathf.PI * 22.0f);
+                float sPos = st * (2f * Mathf.PI * 24.5f) + 1.2f;
+                float sAh = st * (2f * Mathf.PI * 26.5f) + 2.3f;
+
+                flutNegY += Mathf.Sin(sNeg) * 0.026f * shockwaveTremor;
+                flutNegFlare += Mathf.Sin(sNeg + 0.6f) * 6.0f * shockwaveTremor;
+                flutNegPitch += (1.5f + Mathf.Cos(sNeg * 0.92f) * 5.0f) * shockwaveTremor;
+
+                flutPosY += Mathf.Sin(sPos) * 0.025f * shockwaveTremor;
+                flutPosFlare += Mathf.Sin(sPos + 1.1f) * 6.2f * shockwaveTremor;
+                flutPosPitch += (1.5f + Mathf.Cos(sPos * 0.90f + 0.5f) * 5.2f) * shockwaveTremor;
+
+                flutAhY += Mathf.Sin(sAh) * 0.015f * shockwaveTremor;
+                flutAhRoll += Mathf.Sin(sAh + 0.4f) * 8.0f * shockwaveTremor;
+                flutAhPitch -= (2.0f + Mathf.Abs(Mathf.Cos(sAh)) * 7.0f) * shockwaveTremor;
             }
 
             float negDispY = Mathf.Clamp(rig.CurlNegX.DispY + flutNegY, MinDispY, MaxDispY);
@@ -1189,6 +1687,16 @@ namespace TsundereSlime
             rig.BiasPitchDeg = 0f;
             rig.BiasHoldRemaining = 0f;
             rig.BiasBlend = 0f;
+            rig.ActiveSkitKey = null;
+            rig.SkitElapsed = 0f;
+            rig.BonkImpactTriggered = false;
+            rig.BonkRecoveryTriggered = false;
+            rig.BonkRecoveryAt = 0f;
+            rig.SkitPulseTriggered = false;
+            rig.SkitShockwaveTimer = 0f;
+            rig.ZaWarudoFrozen = false;
+            rig.ZaWarudoWasFrozen = false;
+            rig.ZaWarudoSnapTriggered = false;
 
             rig.EffNegDispY = 0f;
             rig.EffPosDispY = 0f;

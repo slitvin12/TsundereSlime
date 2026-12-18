@@ -40,6 +40,28 @@ namespace TsundereSlime
         public const string IdJpOhayo = "snd_el_jp_ohayo";
         public const string IdJpGiggle = "snd_el_jp_giggle";
 
+        // Wave A skit sheet JPN (Irohauta)
+        public const string IdJpNewOjou = "snd_el_jp_new_ojou";
+        public const string IdJpNewCopter = "snd_el_jp_new_copter";
+        public const string IdJpNewMahou = "snd_el_jp_new_mahou";
+        public const string IdJpNewTimestop = "snd_el_jp_new_timestop";
+
+        // Wave A skit sheet RUN (Mila Svetlova)
+        public const string IdRuNewNuke = "snd_el_ru_new_nuke";
+        public const string IdRuNewPolice = "snd_el_ru_new_police";
+        public const string IdRuNewRain = "snd_el_ru_new_rain";
+        public const string IdRuNewDj = "snd_el_ru_new_dj";
+
+        // Skit act styles 32..45 are added to TsundereActStyle in Wave B; numeric casts compile today
+        private const TsundereActStyle ActZaWarudoStop = (TsundereActStyle)33;
+        private const TsundereActStyle ActNuclearButton = (TsundereActStyle)35;
+        private const TsundereActStyle ActEmergencySiren = (TsundereActStyle)36;
+        private const TsundereActStyle ActFairyWingsFly = (TsundereActStyle)38;
+        private const TsundereActStyle ActBoomboxSquat = (TsundereActStyle)40;
+        private const TsundereActStyle ActRaincloudStorm = (TsundereActStyle)41;
+        private const TsundereActStyle ActRoyalCrownOjou = (TsundereActStyle)42;
+        private const TsundereActStyle ActHelicopterSpin = (TsundereActStyle)43;
+
         private static readonly object Sync = new object();
         private static readonly Random Rng = new Random();
 
@@ -178,7 +200,7 @@ namespace TsundereSlime
                     return;
 
                 case TsundereTrigger.WalkAway:
-                    ruPool = new[] { IdRuWalkaway };
+                    ruPool = new[] { IdRuWalkaway, IdRuNewRain };
                     jpPool = new[] { IdJpMatte };
                     return;
 
@@ -193,7 +215,7 @@ namespace TsundereSlime
                     return;
 
                 case TsundereTrigger.Hungry:
-                    ruPool = new[] { IdRuJealous, IdRuStare };
+                    ruPool = new[] { IdRuNewNuke, IdRuJealous, IdRuStare };
                     jpPool = new[] { IdJpBaka, IdJpJealous };
                     return;
 
@@ -214,7 +236,7 @@ namespace TsundereSlime
 
                 case TsundereTrigger.ToyGift:
                     ruPool = new[] { IdRuDereGift, IdRuBlush };
-                    jpPool = new[] { IdJpGiggle, IdJpBaka };
+                    jpPool = new[] { IdJpGiggle, IdJpBaka, IdJpNewMahou };
                     return;
 
                 case TsundereTrigger.DereGift:
@@ -224,7 +246,7 @@ namespace TsundereSlime
 
                 case TsundereTrigger.HighTrustDere:
                     ruPool = new[] { IdRuDereCare };
-                    jpPool = new[] { IdJpDere, IdJpGiggle };
+                    jpPool = new[] { IdJpDere, IdJpGiggle, IdJpNewMahou };
                     return;
 
                 case TsundereTrigger.BeatrixSprint:
@@ -233,18 +255,18 @@ namespace TsundereSlime
                     return;
 
                 case TsundereTrigger.BeatrixJump:
-                    ruPool = new[] { IdRuStare, IdRuBlush };
+                    ruPool = new[] { IdRuStare, IdRuBlush, IdRuNewDj };
                     jpPool = new[] { IdJpBaka, IdJpGiggle };
                     return;
 
                 case TsundereTrigger.BeatrixJetpack:
                     ruPool = new[] { IdRuJetpack };
-                    jpPool = new[] { IdJpBaka };
+                    jpPool = new[] { IdJpBaka, IdJpNewCopter };
                     return;
 
                 case TsundereTrigger.BeatrixSneak:
                     ruPool = new[] { IdRuStare };
-                    jpPool = new[] { IdJpStare };
+                    jpPool = new[] { IdJpStare, IdJpNewTimestop };
                     return;
 
                 case TsundereTrigger.BeatrixSpin:
@@ -258,8 +280,8 @@ namespace TsundereSlime
                     return;
 
                 case TsundereTrigger.BeatrixAfk:
-                    ruPool = new[] { IdRuStare };
-                    jpPool = new[] { IdJpGiggle };
+                    ruPool = new[] { IdRuStare, IdRuNewPolice };
+                    jpPool = new[] { IdJpGiggle, IdJpNewTimestop };
                     return;
 
                 case TsundereTrigger.BeatrixWakeUp:
@@ -274,12 +296,12 @@ namespace TsundereSlime
 
                 case TsundereTrigger.BeatrixArrive:
                     ruPool = new[] { IdRuStare };
-                    jpPool = new[] { IdJpGiggle, IdJpOhayo };
+                    jpPool = new[] { IdJpGiggle, IdJpOhayo, IdJpNewOjou };
                     return;
 
                 case TsundereTrigger.Idle:
-                    ruPool = new[] { IdRuStare, IdRuBlush };
-                    jpPool = new[] { IdJpBaka, IdJpGiggle };
+                    ruPool = new[] { IdRuStare, IdRuBlush, IdRuNewDj };
+                    jpPool = new[] { IdJpBaka, IdJpGiggle, IdJpNewOjou };
                     return;
 
                 case TsundereTrigger.InvCaptured:
@@ -293,7 +315,7 @@ namespace TsundereSlime
                     return;
 
                 case TsundereTrigger.InvScrolledPast:
-                    ruPool = new[] { IdRuWalkaway };
+                    ruPool = new[] { IdRuWalkaway, IdRuNewPolice };
                     jpPool = new[] { IdJpMatte };
                     return;
 
@@ -309,7 +331,7 @@ namespace TsundereSlime
 
                 case TsundereTrigger.InvShaken:
                     ruPool = new[] { IdRuVacShake };
-                    jpPool = new[] { IdJpVac };
+                    jpPool = new[] { IdJpVac, IdJpNewCopter };
                     return;
 
                 case TsundereTrigger.InvFiredOut:
@@ -349,7 +371,7 @@ namespace TsundereSlime
                     return;
 
                 case TsundereInventoryTrigger.ScrolledPast:
-                    ruPool = new[] { IdRuWalkaway };
+                    ruPool = new[] { IdRuWalkaway, IdRuNewPolice };
                     jpPool = new[] { IdJpMatte, IdJpBaka };
                     return;
 
@@ -365,7 +387,7 @@ namespace TsundereSlime
 
                 case TsundereInventoryTrigger.ShakenSprintJetpack:
                     ruPool = new[] { IdRuVacShake, IdRuJetpack };
-                    jpPool = new[] { IdJpVac };
+                    jpPool = new[] { IdJpVac, IdJpNewCopter };
                     return;
 
                 case TsundereInventoryTrigger.FiredOut:
@@ -516,7 +538,7 @@ namespace TsundereSlime
 
         private static List<TsundereSoundEntry> BuildEntries()
         {
-            return new List<TsundereSoundEntry>(21)
+            return new List<TsundereSoundEntry>(29)
             {
                 // --- Russian Anime Tsundere Voiceovers (12 clips, Mila Svetlova / eleven_v4) ---
                 Make(IdRuStare, TsundereActStyle.TalkBounce, TsundereFaceExpr.Angry, TsundereEmoteKind.AngerVein,
@@ -623,7 +645,49 @@ namespace TsundereSlime
                 Make(IdJpGiggle, TsundereActStyle.LaughGiggle, TsundereFaceExpr.Smug, TsundereEmoteKind.FloatingHearts,
                     0.92f, 6.36f,
                     "Фу-фу, ну до чего же ты безнадежный ранчер! Так и быть, составлю компанию!",
-                    "Fufu, you really are a hopeless rancher! Fine, I will keep you company!")
+                    "Fufu, you really are a hopeless rancher! Fine, I will keep you company!"),
+
+                // --- Wave A Skit Voiceovers: Japanese (4 clips, Irohauta / eleven_v4) ---
+                Make(IdJpNewOjou, ActRoyalCrownOjou, TsundereFaceExpr.Smug, TsundereEmoteKind.MusicNotes,
+                    0.92f, 7.52f,
+                    "О-хо-хо-хо! Ты хоть понимаешь, с кем говоришь? Т-ты что, дурочка?! Знай свое место!",
+                    "O-ho-ho-ho! Do you know who you are talking to? A-are you stupid?! Know your place!"),
+
+                Make(IdJpNewCopter, ActHelicopterSpin, TsundereFaceExpr.Elated, TsundereEmoteKind.MusicNotes,
+                    0.92f, 5.97f,
+                    "Хвостики-вертолет, на взлет!! В-вовсе это не круто, ясно тебе?!",
+                    "Twintail Helicopter, lift off!! I-it is not like it is cool or anything!"),
+
+                Make(IdJpNewMahou, ActFairyWingsFly, TsundereFaceExpr.Blush, TsundereEmoteKind.FloatingHearts,
+                    0.92f, 5.88f,
+                    "Цун-цун Волшебные Крылья!! Э-это вовсе не магия! Это просто крылышки!",
+                    "Tsun-Tsun Magical Wings!! I-it is not magic! They are just wings, okay?!"),
+
+                Make(IdJpNewTimestop, ActZaWarudoStop, TsundereFaceExpr.Smug, TsundereEmoteKind.AngerVein,
+                    0.92f, 4.99f,
+                    "Время, остановись! Хмф, теперь не сдвинешься, бака-ранчер!",
+                    "Time, stop! Hmph, now you cannot move, baka-rancher!"),
+
+                // --- Wave A Skit Voiceovers: Russian (4 clips, Mila Svetlova / eleven_v4) ---
+                Make(IdRuNewNuke, ActNuclearButton, TsundereFaceExpr.Angry, TsundereEmoteKind.AngerVein,
+                    0.92f, 7.34f,
+                    "Не дашь кубничку через три секунды - жму красную кнопку, бака! Три... два... ОДИН!",
+                    "No Cuberry in three seconds and I press the red button, baka! Three... two... ONE!"),
+
+                Make(IdRuNewPolice, ActEmergencySiren, TsundereFaceExpr.Angry, TsundereEmoteKind.AngerVein,
+                    0.92f, 6.18f,
+                    "Полиция стиля Оранжереи! Вы арестованы за нехватку внимания ко мне! Руки вверх, Беатрикс!",
+                    "Conservatory Style Police! You are under arrest for not paying attention to me! Hands up, Beatrix!"),
+
+                Make(IdRuNewRain, ActRaincloudStorm, TsundereFaceExpr.Cry, TsundereEmoteKind.SweatDrop,
+                    0.92f, 7.45f,
+                    "Ну и пусть надо мной грозовая туча... совсем забыла свою принцессу... Н-не плачу я! Это просто дождь!",
+                    "Fine, let the storm cloud hang over me... you forgot your princess... I-I am not crying! It is just rain!"),
+
+                Make(IdRuNewDj, ActBoomboxSquat, TsundereFaceExpr.Elated, TsundereEmoteKind.MusicNotes,
+                    0.92f, 6.53f,
+                    "Диджей Цундере за пультом! Плорты вверх, врубаю турбо-бас! Танцуют все!",
+                    "DJ Tsundere on the decks! Plorts up, dropping the turbo bass! Everybody dance!")
             };
         }
     }

@@ -8,8 +8,10 @@ using UnityEngine;
 namespace TsundereSlime
 {
     /// <summary>
-    /// Strict 3D proximity audio engine for Tsundere Slime v2.0, plus a dedicated 2D UI channel
-    /// reserved exclusively for Vacpack Inventory chat and CommStation Quest Calls.
+    /// Strict 3D proximity audio engine for Tsundere Slime v4.1.0 (supporting slimes, largos,
+    /// and non-slime spatial actors such as TsunderePlushToy without triggering choreography
+    /// or SlimeActor assumptions), plus a dedicated 2D UI channel reserved exclusively for
+    /// Vacpack Inventory chat and CommStation Quest Calls.
     /// </summary>
     public static class TsundereAudioPlayer
     {
@@ -23,20 +25,36 @@ namespace TsundereSlime
         private const float HardStopMargin = 3.0f;
         private const float StageSongBlockFactor = 1.5f;
 
+        private const float SlimeEmitterLocalY = 0.50f;
+        private const float ToyEmitterLocalY = 0.20f;
+        private const float GenericEmitterLocalY = 0.25f;
+
+        private const int PriorityClose2D = 24;
+        private const int PriorityStageSong = 48;
+        private const int PriorityLongUncut = 64;
+        private const int PriorityShort3D = 96;
+
         private sealed class VoiceChannel
         {
-            public IntPtr SlimePtr;
-            public GameObject SlimeGo;
+            public IntPtr TargetPtr;
+            public GameObject TargetGo;
             public Vacuumable Vac;
+            public bool IsSlimeHost;
+            public bool IsToyHost;
+            public float LocalEmitterY;
             public GameObject VoiceGo;
             public Transform VoiceTransform;
             public AudioSource Source;
+            public AudioClip Clip;
+            public float ClipDuration;
+            public float PlaybackProgress;
             public string SoundId;
             public TsundereSoundEntry Entry;
             public float EntryVolume;
             public bool IsStageSong;
             public bool Active;
             public bool PausedByTimeScale;
+            public bool SuspendedByFocus;
             public bool StartedWhileHeld;
         }
 
@@ -47,7 +65,7 @@ namespace TsundereSlime
             new Dictionary<IntPtr, VoiceChannel>();
 
         private static readonly List<VoiceChannel> _channelList =
-            new List<VoiceChannel>(24);
+            new List<VoiceChannel>(32);
 
         private static AnimationCurve _rolloffCurve;
         private static IntPtr _stageLeadPtr = IntPtr.Zero;
@@ -63,8 +81,13 @@ namespace TsundereSlime
             if (string.IsNullOrEmpty(key))
                 return null;
 
-            if (_clipCache.TryGetValue(key, out AudioClip cached) && cached != null)
-                return cached;
+            if (_clipCache.TryGetValue(key, out AudioClip cached))
+            {
+                if (IsClipAlive(cached))
+                    return cached;
+
+                _clipCache.Remove(key);
+            }
 
             try
             {
@@ -73,10 +96,15 @@ namespace TsundereSlime
                     return null;
 
                 AudioClip loaded = assets.Clip(key);
-                if (loaded != null)
+                if (IsClipAlive(loaded))
+                {
+                    loaded.hideFlags = HideFlags.HideAndDontSave | HideFlags.DontUnloadUnusedAsset;
+                    UnityEngine.Object.DontDestroyOnLoad(loaded);
                     _clipCache[key] = loaded;
+                    return loaded;
+                }
 
-                return loaded;
+                return null;
             }
             catch (Exception e)
             {
@@ -94,12 +122,12 @@ namespace TsundereSlime
             if (string.IsNullOrEmpty(key))
                 return false;
 
-            GameObject root = ResolveSlimeRoot(slimeGo);
+            GameObject root = ResolveTargetRoot(slimeGo);
             if (root == null || !root.activeInHierarchy)
                 return false;
 
             TsundereSoundEntry entry = SafeGetCatalogEntry(key);
-            return PlayOnSlimeCore(root, key, entry, interruptCurrent, pitchJitter);
+            return PlayOnTargetCore(root, key, entry, interruptCurrent, pitchJitter);
         }
 
         public static bool PlayCategoryOnSlime(GameObject slimeGo, TsundereSoundCategory category, out TsundereSoundEntry played, bool interruptCurrent = false)
@@ -111,7 +139,7 @@ namespace TsundereSlime
             if (MasterVolume <= 0.0001f)
                 return false;
 
-            GameObject root = ResolveSlimeRoot(slimeGo);
+            GameObject root = ResolveTargetRoot(slimeGo);
             if (root == null || !root.activeInHierarchy)
                 return false;
 
@@ -119,7 +147,7 @@ namespace TsundereSlime
                 return false;
 
             float maxDist = GetEffectiveMaxDistance();
-            Vector3 emitterPos = GetSlimeEmitterPosition(root);
+            Vector3 emitterPos = GetTargetEmitterPosition(root);
             float dist = Vector3.Distance(listenerPos, emitterPos);
             if (dist > maxDist)
                 return false;
@@ -149,7 +177,7 @@ namespace TsundereSlime
 
             string key = NormalizeSoundId(candidate.Id);
             float jitter = GetDefaultCategoryJitter(category);
-            if (!PlayOnSlimeCore(root, key, candidate, interruptCurrent, jitter))
+            if (!PlayOnTargetCore(root, key, candidate, interruptCurrent, jitter))
                 return false;
 
             played = candidate;
@@ -197,6 +225,7 @@ namespace TsundereSlime
                 float finalVol = Mathf.Clamp01(entryVol * scale * masterVol);
 
                 src.Stop();
+                src.loop = false;
                 src.clip = clip;
                 src.pitch = 1.0f;
                 src.volume = finalVol;
@@ -219,7 +248,7 @@ namespace TsundereSlime
             if (slimeGo == null)
                 return false;
 
-            GameObject root = ResolveSlimeRoot(slimeGo);
+            GameObject root = ResolveTargetRoot(slimeGo);
             if (root == null)
                 return false;
 
@@ -235,7 +264,7 @@ namespace TsundereSlime
             {
                 if (_channels.TryGetValue(_stageLeadPtr, out VoiceChannel lead) && IsValidActiveStageLead(lead))
                 {
-                    leadSlime = lead.SlimeGo;
+                    leadSlime = lead.TargetGo;
                     activeSong = lead.Entry;
                     return true;
                 }
@@ -246,7 +275,7 @@ namespace TsundereSlime
             VoiceChannel promoted = PromoteFallbackStageLead();
             if (promoted != null)
             {
-                leadSlime = promoted.SlimeGo;
+                leadSlime = promoted.TargetGo;
                 activeSong = promoted.Entry;
                 return true;
             }
@@ -254,12 +283,23 @@ namespace TsundereSlime
             return false;
         }
 
+        public static void StopOn(GameObject targetGo)
+        {
+            StopOnSlime(targetGo);
+        }
+
+        public static void StopOn(Transform targetRoot)
+        {
+            if (targetRoot != null)
+                StopOnSlime(targetRoot.gameObject);
+        }
+
         public static void StopOnSlime(GameObject slimeGo)
         {
             if (slimeGo == null)
                 return;
 
-            GameObject root = ResolveSlimeRoot(slimeGo);
+            GameObject root = ResolveTargetRoot(slimeGo);
             if (root == null)
                 return;
 
@@ -290,6 +330,11 @@ namespace TsundereSlime
             }
         }
 
+        public static void ClearAll()
+        {
+            StopAll();
+        }
+
         public static void StopAll()
         {
             for (int i = _channelList.Count - 1; i >= 0; i--)
@@ -303,9 +348,9 @@ namespace TsundereSlime
 
                 StopChannel(ch);
 
-                if (ch.SlimeGo == null || ch.Source == null)
+                if (ch.TargetGo == null || ch.Source == null)
                 {
-                    _channels.Remove(ch.SlimePtr);
+                    _channels.Remove(ch.TargetPtr);
                     _channelList.RemoveAt(i);
                 }
             }
@@ -328,7 +373,13 @@ namespace TsundereSlime
 
         public static void Tick()
         {
-            if (_close2DSource != null && !_close2DSource.isPlaying)
+            bool appFocused = true;
+            try { appFocused = Application.isFocused; } catch { appFocused = true; }
+
+            bool listenerPaused = false;
+            try { listenerPaused = AudioListener.pause; } catch { listenerPaused = false; }
+
+            if (_close2DSource != null && !_close2DSource.isPlaying && appFocused && !listenerPaused)
             {
                 _close2DCurrentId = null;
                 _close2DIsQuestCall = false;
@@ -342,22 +393,23 @@ namespace TsundereSlime
 
             try
             {
-                bool gamePaused = Time.timeScale == 0f;
+                bool gamePaused = (Time.timeScale == 0f) || listenerPaused;
                 bool hasListener = TryGetListenerPosition(out Vector3 listenerPos);
                 float maxDist = GetEffectiveMaxDistance();
                 float edgeStart = Mathf.Max(0.5f, maxDist - EdgeFadeWindow);
                 float hardStopDist = maxDist + HardStopMargin;
                 float masterVol = Mathf.Clamp(MasterVolume, 0f, 1.5f);
+                float unscaledDt = Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.25f);
 
                 for (int i = _channelList.Count - 1; i >= 0; i--)
                 {
                     VoiceChannel ch = _channelList[i];
-                    if (ch == null || ch.SlimeGo == null || ch.Source == null)
+                    if (ch == null || ch.TargetGo == null || ch.Source == null)
                     {
                         if (ch != null)
                         {
-                            _channels.Remove(ch.SlimePtr);
-                            if (_stageLeadPtr == ch.SlimePtr)
+                            _channels.Remove(ch.TargetPtr);
+                            if (_stageLeadPtr == ch.TargetPtr)
                                 _stageLeadPtr = IntPtr.Zero;
                         }
                         _channelList.RemoveAt(i);
@@ -367,13 +419,13 @@ namespace TsundereSlime
                     if (!ch.Active)
                         continue;
 
-                    if (!ch.SlimeGo.activeInHierarchy || !hasListener)
+                    if (!ch.TargetGo.activeInHierarchy || !hasListener)
                     {
                         StopChannel(ch);
                         continue;
                     }
 
-                    bool heldNow = IsSlimeHeld(ch.SlimeGo, ch.Vac);
+                    bool heldNow = IsTargetHeld(ch.TargetGo, ch.Vac);
                     if (!heldNow && ch.StartedWhileHeld)
                     {
                         ch.StartedWhileHeld = false;
@@ -388,9 +440,10 @@ namespace TsundereSlime
                     {
                         if (!ch.PausedByTimeScale)
                         {
-                            if (ch.Source.isPlaying)
+                            bool stillHasRemainingAudio = ch.ClipDuration > 0.1f && (ch.PlaybackProgress + 0.08f) < ch.ClipDuration;
+                            if (ch.Source.isPlaying || stillHasRemainingAudio)
                             {
-                                ch.Source.Pause();
+                                try { ch.Source.Pause(); } catch { }
                                 ch.PausedByTimeScale = true;
                             }
                             else
@@ -404,7 +457,28 @@ namespace TsundereSlime
                     if (ch.PausedByTimeScale)
                     {
                         ch.PausedByTimeScale = false;
-                        ch.Source.UnPause();
+                        ResumeChannelPlayback(ch);
+                    }
+
+                    if (!appFocused)
+                    {
+                        if (!ch.Source.isPlaying)
+                        {
+                            if (ch.ClipDuration > 0.1f && (ch.PlaybackProgress + 0.15f) < ch.ClipDuration)
+                            {
+                                ch.SuspendedByFocus = true;
+                                continue;
+                            }
+
+                            StopChannel(ch);
+                            continue;
+                        }
+                    }
+                    else if (ch.SuspendedByFocus)
+                    {
+                        ch.SuspendedByFocus = false;
+                        if (!ch.Source.isPlaying)
+                            ResumeChannelPlayback(ch);
                     }
 
                     if (!ch.Source.isPlaying)
@@ -413,12 +487,26 @@ namespace TsundereSlime
                         continue;
                     }
 
+                    // Track exact clip progress without any artificial timer truncation so 10s-17.8s WAVs play in full.
+                    float srcTime = 0f;
+                    try { srcTime = ch.Source.time; } catch { srcTime = 0f; }
+                    if (srcTime > 0.01f)
+                    {
+                        ch.PlaybackProgress = srcTime;
+                    }
+                    else
+                    {
+                        float pitchFactor = 1f;
+                        try { pitchFactor = Mathf.Max(0.5f, Mathf.Abs(ch.Source.pitch)); } catch { pitchFactor = 1f; }
+                        ch.PlaybackProgress += unscaledDt * pitchFactor;
+                    }
+
                     if (Mathf.Abs(ch.Source.maxDistance - maxDist) > 0.05f)
                         ch.Source.maxDistance = maxDist;
 
                     Vector3 emitterPos = ch.VoiceTransform != null
                         ? ch.VoiceTransform.position
-                        : GetSlimeEmitterPosition(ch.SlimeGo);
+                        : GetTargetEmitterPosition(ch.TargetGo);
 
                     float d = Vector3.Distance(listenerPos, emitterPos);
                     if (d > hardStopDist)
@@ -447,7 +535,25 @@ namespace TsundereSlime
             }
         }
 
-        private static bool PlayOnSlimeCore(GameObject root, string key, TsundereSoundEntry entry, bool interruptCurrent, float pitchJitter)
+        private static void ResumeChannelPlayback(VoiceChannel ch)
+        {
+            if (ch == null || ch.Source == null)
+                return;
+
+            try
+            {
+                ch.Source.UnPause();
+                if (!ch.Source.isPlaying && IsClipAlive(ch.Clip) && ch.ClipDuration > 0.15f && (ch.PlaybackProgress + 0.12f) < ch.ClipDuration)
+                {
+                    ch.Source.clip = ch.Clip;
+                    ch.Source.time = Mathf.Clamp(ch.PlaybackProgress, 0f, Mathf.Max(0f, ch.ClipDuration - 0.05f));
+                    ch.Source.Play();
+                }
+            }
+            catch { }
+        }
+
+        private static bool PlayOnTargetCore(GameObject root, string key, TsundereSoundEntry entry, bool interruptCurrent, float pitchJitter)
         {
             if (MasterVolume <= 0.0001f)
                 return false;
@@ -456,7 +562,7 @@ namespace TsundereSlime
                 return false;
 
             float maxDist = GetEffectiveMaxDistance();
-            Vector3 emitterPos = GetSlimeEmitterPosition(root);
+            Vector3 emitterPos = GetTargetEmitterPosition(root);
             float dist = Vector3.Distance(listenerPos, emitterPos);
             if (dist > maxDist)
                 return false;
@@ -476,10 +582,24 @@ namespace TsundereSlime
 
                 Vacuumable vac = existing != null && existing.Vac != null
                     ? existing.Vac
-                    : root.GetComponent<Vacuumable>();
+                    : SafeGetVacuumable(root);
 
-                bool heldNow = IsSlimeHeld(root, vac);
-                bool isStageSong = entry != null && IsStageSongCategory(entry.Category);
+                bool isToyHost;
+                bool isSlimeHost;
+                if (existing != null && existing.TargetGo != null)
+                {
+                    isToyHost = existing.IsToyHost;
+                    isSlimeHost = existing.IsSlimeHost;
+                }
+                else
+                {
+                    ClassifyTargetHost(root, out isToyHost, out isSlimeHost);
+                }
+
+                bool heldNow = IsTargetHeld(root, vac);
+                bool isStageSongCategory = entry != null && IsStageSongCategory(entry.Category);
+                // Only actual slime actors can act as idol stage song leads; non-slimes (e.g. TsunderePlushToy) never claim leadSlime.
+                bool isStageSong = isStageSongCategory && isSlimeHost;
 
                 if (isStageSong)
                 {
@@ -499,10 +619,11 @@ namespace TsundereSlime
                 if (clip == null)
                     return false;
 
-                VoiceChannel ch = GetOrCreateChannel(root, ptr, vac, maxDist);
+                VoiceChannel ch = GetOrCreateChannel(root, ptr, vac, isToyHost, isSlimeHost, maxDist);
                 if (ch == null || ch.Source == null)
                     return false;
 
+                float clipLen = Mathf.Max(0f, clip.length);
                 float entryVol = ResolveEntryVolume(entry, 0.90f);
                 float edgeStart = Mathf.Max(0.5f, maxDist - EdgeFadeWindow);
                 float edgeFade = Mathf.Clamp01(1f - Mathf.Max(0f, dist - edgeStart) / EdgeFadeWindow);
@@ -511,12 +632,18 @@ namespace TsundereSlime
 
                 float pitch = 1.0f;
                 float clampedJitter = Mathf.Clamp(pitchJitter, 0f, 0.30f);
-                if (clampedJitter > 0.0001f && (!isStageSong || clampedJitter > 0.031f))
+                if (clampedJitter > 0.0001f && (!isStageSongCategory || clampedJitter > 0.031f))
                     pitch = 1.0f + World.Rand(-clampedJitter, clampedJitter);
+
+                int voicePriority = isStageSong
+                    ? PriorityStageSong
+                    : (clipLen >= 4.0f ? PriorityLongUncut : PriorityShort3D);
 
                 bool wasStageLead = _stageLeadPtr == ptr;
 
                 ch.Source.Stop();
+                ch.Source.loop = false;
+                ch.Source.priority = voicePriority;
                 ch.Source.maxDistance = maxDist;
                 ch.Source.clip = clip;
                 ch.Source.pitch = pitch;
@@ -524,15 +651,25 @@ namespace TsundereSlime
                 ch.Source.time = 0f;
                 ch.Source.Play();
 
+                ch.Clip = clip;
+                ch.ClipDuration = clipLen;
+                ch.PlaybackProgress = 0f;
                 ch.SoundId = key;
                 ch.Entry = entry;
                 ch.EntryVolume = entryVol;
                 ch.IsStageSong = isStageSong && !heldNow;
                 ch.Active = true;
                 ch.PausedByTimeScale = false;
+                ch.SuspendedByFocus = false;
                 ch.StartedWhileHeld = heldNow;
 
-                if (Time.timeScale == 0f)
+                bool pausedNow = Time.timeScale == 0f;
+                if (!pausedNow)
+                {
+                    try { pausedNow = AudioListener.pause; } catch { pausedNow = false; }
+                }
+
+                if (pausedNow)
                 {
                     ch.Source.Pause();
                     ch.PausedByTimeScale = true;
@@ -557,14 +694,25 @@ namespace TsundereSlime
             }
         }
 
-        private static VoiceChannel GetOrCreateChannel(GameObject root, IntPtr ptr, Vacuumable vac, float maxDist)
+        private static VoiceChannel GetOrCreateChannel(
+            GameObject root,
+            IntPtr ptr,
+            Vacuumable vac,
+            bool isToyHost,
+            bool isSlimeHost,
+            float maxDist)
         {
+            float desiredLocalY = ComputeLocalEmitterY(isToyHost, isSlimeHost);
+
             if (_channels.TryGetValue(ptr, out VoiceChannel ch) && ch != null)
             {
-                if (ch.SlimeGo != null && ch.VoiceGo != null && ch.Source != null)
+                if (ch.TargetGo != null && ch.VoiceGo != null && ch.Source != null)
                 {
                     if (ch.Vac == null && vac != null)
                         ch.Vac = vac;
+                    ch.IsToyHost = isToyHost;
+                    ch.IsSlimeHost = isSlimeHost;
+                    ch.LocalEmitterY = desiredLocalY;
                     return ch;
                 }
 
@@ -572,7 +720,7 @@ namespace TsundereSlime
                 for (int i = _channelList.Count - 1; i >= 0; i--)
                 {
                     VoiceChannel item = _channelList[i];
-                    if (item == null || item.SlimePtr == ptr)
+                    if (item == null || item.TargetPtr == ptr)
                         _channelList.RemoveAt(i);
                 }
             }
@@ -591,9 +739,15 @@ namespace TsundereSlime
                 voiceGo = new GameObject(ChildVoiceName);
                 Transform vt = voiceGo.transform;
                 vt.SetParent(rootTr, false);
-                vt.localPosition = new Vector3(0f, 0.5f, 0f);
+                vt.localPosition = new Vector3(0f, desiredLocalY, 0f);
                 vt.localRotation = Quaternion.identity;
                 vt.localScale = Vector3.one;
+            }
+            else
+            {
+                Transform vt = voiceGo.transform;
+                if (vt != null)
+                    vt.localPosition = new Vector3(0f, desiredLocalY, 0f);
             }
 
             AudioSource src = voiceGo.GetComponent<AudioSource>();
@@ -604,15 +758,22 @@ namespace TsundereSlime
 
             VoiceChannel created = new VoiceChannel
             {
-                SlimePtr = ptr,
-                SlimeGo = root,
+                TargetPtr = ptr,
+                TargetGo = root,
                 Vac = vac,
+                IsSlimeHost = isSlimeHost,
+                IsToyHost = isToyHost,
+                LocalEmitterY = desiredLocalY,
                 VoiceGo = voiceGo,
                 VoiceTransform = voiceGo.transform,
                 Source = src,
+                Clip = null,
+                ClipDuration = 0f,
+                PlaybackProgress = 0f,
                 EntryVolume = 0.90f,
                 Active = false,
                 PausedByTimeScale = false,
+                SuspendedByFocus = false,
                 IsStageSong = false,
                 StartedWhileHeld = false
             };
@@ -633,7 +794,7 @@ namespace TsundereSlime
             src.dopplerLevel = 0.08f;
             src.spread = 16f;
             src.reverbZoneMix = 0.30f;
-            src.priority = 112;
+            src.priority = PriorityShort3D;
             src.rolloffMode = AudioRolloffMode.Custom;
             src.minDistance = DefaultMinDistance;
             src.maxDistance = maxDist;
@@ -663,7 +824,7 @@ namespace TsundereSlime
             _close2DSource.reverbZoneMix = 0f;
             _close2DSource.bypassReverbZones = true;
             _close2DSource.ignoreListenerPause = true;
-            _close2DSource.priority = 32;
+            _close2DSource.priority = PriorityClose2D;
             return _close2DSource;
         }
 
@@ -699,12 +860,16 @@ namespace TsundereSlime
                 catch { }
             }
 
-            bool wasLead = _stageLeadPtr != IntPtr.Zero && _stageLeadPtr == ch.SlimePtr;
+            bool wasLead = _stageLeadPtr != IntPtr.Zero && _stageLeadPtr == ch.TargetPtr;
 
             ch.Active = false;
             ch.PausedByTimeScale = false;
+            ch.SuspendedByFocus = false;
             ch.IsStageSong = false;
             ch.StartedWhileHeld = false;
+            ch.Clip = null;
+            ch.ClipDuration = 0f;
+            ch.PlaybackProgress = 0f;
             ch.Entry = null;
             ch.SoundId = null;
 
@@ -731,10 +896,10 @@ namespace TsundereSlime
             if (ch == null || !ch.Active)
                 return false;
 
-            if (ch.SlimeGo == null || !ch.SlimeGo.activeInHierarchy || ch.Source == null)
+            if (ch.TargetGo == null || !ch.TargetGo.activeInHierarchy || ch.Source == null)
                 return false;
 
-            return ch.Source.isPlaying || ch.PausedByTimeScale;
+            return ch.Source.isPlaying || ch.PausedByTimeScale || ch.SuspendedByFocus;
         }
 
         private static bool IsValidActiveStageLead(VoiceChannel ch)
@@ -742,10 +907,10 @@ namespace TsundereSlime
             if (!IsChannelPlayingOrPaused(ch))
                 return false;
 
-            if (!ch.IsStageSong || ch.Entry == null)
+            if (!ch.IsSlimeHost || !ch.IsStageSong || ch.Entry == null)
                 return false;
 
-            if (IsSlimeHeld(ch.SlimeGo, ch.Vac))
+            if (IsTargetHeld(ch.TargetGo, ch.Vac))
                 return false;
 
             return true;
@@ -758,7 +923,7 @@ namespace TsundereSlime
                 VoiceChannel ch = _channelList[i];
                 if (IsValidActiveStageLead(ch))
                 {
-                    _stageLeadPtr = ch.SlimePtr;
+                    _stageLeadPtr = ch.TargetPtr;
                     return ch;
                 }
             }
@@ -779,7 +944,7 @@ namespace TsundereSlime
                 return false;
 
             IntPtr selfPtr = candidateRoot.Pointer;
-            Vector3 selfPos = GetSlimeEmitterPosition(candidateRoot);
+            Vector3 selfPos = GetTargetEmitterPosition(candidateRoot);
             float blockRadius = maxDist * StageSongBlockFactor;
 
             // Check primary stage lead first.
@@ -787,7 +952,7 @@ namespace TsundereSlime
             {
                 if (leadGo != null && leadGo.Pointer != selfPtr)
                 {
-                    float distToLead = Vector3.Distance(selfPos, GetSlimeEmitterPosition(leadGo));
+                    float distToLead = Vector3.Distance(selfPos, GetTargetEmitterPosition(leadGo));
                     if (distToLead <= blockRadius)
                     {
                         if (_channels.TryGetValue(leadGo.Pointer, out VoiceChannel leadCh))
@@ -801,13 +966,13 @@ namespace TsundereSlime
             for (int i = 0; i < _channelList.Count; i++)
             {
                 VoiceChannel ch = _channelList[i];
-                if (ch == null || ch.SlimePtr == selfPtr)
+                if (ch == null || ch.TargetPtr == selfPtr)
                     continue;
 
                 if (!IsValidActiveStageLead(ch))
                     continue;
 
-                float d = Vector3.Distance(selfPos, GetSlimeEmitterPosition(ch.SlimeGo));
+                float d = Vector3.Distance(selfPos, GetTargetEmitterPosition(ch.TargetGo));
                 if (d <= blockRadius)
                 {
                     conflicting = ch;
@@ -860,53 +1025,149 @@ namespace TsundereSlime
             return false;
         }
 
-        private static GameObject ResolveSlimeRoot(GameObject slimeGo)
+        private static GameObject ResolveTargetRoot(GameObject targetGo)
         {
-            if (slimeGo == null)
+            if (targetGo == null)
                 return null;
 
             try
             {
-                IdentifiableActor actor = slimeGo.GetComponentInParent<IdentifiableActor>();
-                if (actor != null)
+                // Fast path: targetGo itself is already the actor root (Slime, Largo, or TsunderePlushToy).
+                if (targetGo.GetComponent<IdentifiableActor>() != null
+                    || targetGo.GetComponent<TsundereSlimeBehaviour>() != null
+                    || targetGo.GetComponent<Identifiable>() != null)
                 {
-                    GameObject actorGo = actor.gameObject;
+                    return targetGo;
+                }
+
+                IdentifiableActor parentActor = targetGo.GetComponentInParent<IdentifiableActor>();
+                if (parentActor != null)
+                {
+                    GameObject actorGo = parentActor.gameObject;
                     if (actorGo != null)
                         return actorGo;
                 }
             }
             catch { }
 
-            return slimeGo;
+            return targetGo;
         }
 
-        private static Vector3 GetSlimeEmitterPosition(GameObject root)
+        private static void ClassifyTargetHost(GameObject root, out bool isToyHost, out bool isSlimeHost)
+        {
+            isToyHost = false;
+            isSlimeHost = false;
+
+            if (root == null)
+                return;
+
+            try
+            {
+                if (TsundereToy.IsTsundereToy(root))
+                {
+                    isToyHost = true;
+                    isSlimeHost = false;
+                    return;
+                }
+            }
+            catch { }
+
+            try
+            {
+                if (root.GetComponent<TsundereSlimeBehaviour>() != null)
+                {
+                    isSlimeHost = true;
+                    return;
+                }
+            }
+            catch { }
+
+            try
+            {
+                IdentifiableType identType = World.IdentOf(root);
+                if (identType != null)
+                {
+                    if (identType.TryCast<ToyDefinition>() != null)
+                    {
+                        isToyHost = true;
+                        isSlimeHost = false;
+                        return;
+                    }
+
+                    if (identType.TryCast<SlimeDefinition>() != null)
+                    {
+                        isSlimeHost = true;
+                        return;
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private static float ComputeLocalEmitterY(bool isToyHost, bool isSlimeHost)
+        {
+            if (isToyHost)
+                return ToyEmitterLocalY;
+
+            if (isSlimeHost)
+                return SlimeEmitterLocalY;
+
+            return GenericEmitterLocalY;
+        }
+
+        private static Vector3 GetTargetEmitterPosition(GameObject root)
         {
             if (root == null)
                 return Vector3.zero;
 
-            if (_channels.TryGetValue(root.Pointer, out VoiceChannel ch) && ch != null && ch.VoiceTransform != null)
-                return ch.VoiceTransform.position;
+            if (_channels.TryGetValue(root.Pointer, out VoiceChannel ch) && ch != null)
+            {
+                if (ch.VoiceTransform != null)
+                    return ch.VoiceTransform.position;
+
+                Transform cachedRootTr = root.transform;
+                if (cachedRootTr != null)
+                {
+                    float sy = Mathf.Max(0.4f, cachedRootTr.lossyScale.y);
+                    return cachedRootTr.position + new Vector3(0f, ch.LocalEmitterY * sy, 0f);
+                }
+            }
 
             Transform tr = root.transform;
             if (tr == null)
                 return Vector3.zero;
 
-            float scaleY = Mathf.Max(0.5f, tr.lossyScale.y);
-            return tr.position + new Vector3(0f, 0.5f * scaleY, 0f);
+            bool isToy = false;
+            try { isToy = TsundereToy.IsTsundereToy(root); } catch { isToy = false; }
+
+            float localY = isToy ? ToyEmitterLocalY : SlimeEmitterLocalY;
+            float scaleY = Mathf.Max(0.4f, tr.lossyScale.y);
+            return tr.position + new Vector3(0f, localY * scaleY, 0f);
         }
 
-        private static bool IsSlimeHeld(GameObject root, Vacuumable cachedVac)
+        private static Vacuumable SafeGetVacuumable(GameObject root)
+        {
+            if (root == null)
+                return null;
+
+            try
+            {
+                return root.GetComponent<Vacuumable>();
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static bool IsTargetHeld(GameObject root, Vacuumable cachedVac)
         {
             if (root == null)
                 return false;
 
             Vacuumable vac = cachedVac;
             if (vac == null)
-            {
-                try { vac = root.GetComponent<Vacuumable>(); }
-                catch { return false; }
-            }
+                vac = SafeGetVacuumable(root);
 
             if (vac == null)
                 return false;
@@ -914,6 +1175,24 @@ namespace TsundereSlime
             try
             {
                 return vac.IsHeld();
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static bool IsClipAlive(AudioClip clip)
+        {
+            if (clip == null)
+                return false;
+
+            try
+            {
+                if (clip.WasCollected)
+                    return false;
+
+                return clip.samples > 0 && clip.length > 0.005f;
             }
             catch
             {

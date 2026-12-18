@@ -17,8 +17,8 @@ namespace TsundereSlime
     public static class TsunderePauseSettingsUi
     {
         private const string CanvasName = "TsundereSlime_PauseSettingsHud";
-        private const float CardWidth = 436f;
-        private const float CardHeight = 164f;
+        private const float CardWidth = 454f;
+        private const float CardHeight = 332f;
         private const float BorderThickness = 2.6f;
         private const float PillBorderThickness = 2.0f;
         private const float SubScreenCheckInterval = 0.25f;
@@ -47,12 +47,26 @@ namespace TsundereSlime
 
         private static float _voiceClickPulseUntil;
         private static float _memeClickPulseUntil;
+        private static float _spawnHomesClickPulseUntil;
+        private static float _guaranteedGrovesClickPulseUntil;
+        private static float _marketToyClickPulseUntil;
+        private static float _absurdSkitsClickPulseUntil;
+
         private static bool _hoverVoice;
         private static bool _hoverMeme;
+        private static bool _hoverSpawnHomes;
+        private static bool _hoverGuaranteedGroves;
+        private static bool _hoverMarketToy;
+        private static bool _hoverAbsurdSkits;
+
         private static string _lastLangCode = "";
         private static TsundereVoiceLanguage _lastVoiceLang = TsundereVoiceLanguage.Japanese;
         private static bool _lastMemesEnabled = true;
         private static float _lastMemeInterval = 48f;
+        private static bool _lastSpawnHomes = true;
+        private static bool _lastGuaranteedGroves = true;
+        private static bool _lastMarketToySpawn = true;
+        private static bool _lastAbsurdPropSkits = true;
         private static bool _labelsSynced;
 
         private static Il2CppStructArray<Vector3> _corners;
@@ -66,6 +80,10 @@ namespace TsundereSlime
         private static TextMeshProUGUI _titleText;
         private static TextMeshProUGUI _voiceLabelText;
         private static TextMeshProUGUI _memeLabelText;
+        private static TextMeshProUGUI _spawnHomesLabelText;
+        private static TextMeshProUGUI _guaranteedGrovesLabelText;
+        private static TextMeshProUGUI _marketToyLabelText;
+        private static TextMeshProUGUI _absurdSkitsLabelText;
 
         private static RectTransform _voicePillRt;
         private static Image _voicePillBorderImg;
@@ -76,6 +94,26 @@ namespace TsundereSlime
         private static Image _memePillBorderImg;
         private static Image _memePillFillImg;
         private static TextMeshProUGUI _memePillText;
+
+        private static RectTransform _spawnHomesPillRt;
+        private static Image _spawnHomesPillBorderImg;
+        private static Image _spawnHomesPillFillImg;
+        private static TextMeshProUGUI _spawnHomesPillText;
+
+        private static RectTransform _guaranteedGrovesPillRt;
+        private static Image _guaranteedGrovesPillBorderImg;
+        private static Image _guaranteedGrovesPillFillImg;
+        private static TextMeshProUGUI _guaranteedGrovesPillText;
+
+        private static RectTransform _marketToyPillRt;
+        private static Image _marketToyPillBorderImg;
+        private static Image _marketToyPillFillImg;
+        private static TextMeshProUGUI _marketToyPillText;
+
+        private static RectTransform _absurdSkitsPillRt;
+        private static Image _absurdSkitsPillBorderImg;
+        private static Image _absurdSkitsPillFillImg;
+        private static TextMeshProUGUI _absurdSkitsPillText;
 
         private static TMP_FontAsset _font;
         private static string _fontLang;
@@ -205,15 +243,28 @@ namespace TsundereSlime
             _subScreenBlocking = false;
             _wasPaused = false;
             _visible = false;
-            _hoverVoice = false;
-            _hoverMeme = false;
+            ClearHoverState();
             _labelsSynced = false;
             _voiceClickPulseUntil = 0f;
             _memeClickPulseUntil = 0f;
+            _spawnHomesClickPulseUntil = 0f;
+            _guaranteedGrovesClickPulseUntil = 0f;
+            _marketToyClickPulseUntil = 0f;
+            _absurdSkitsClickPulseUntil = 0f;
 
             if (_cardGroup != null) _cardGroup.alpha = 0f;
             if (_cardGo != null && _cardGo.activeSelf) _cardGo.SetActive(false);
             if (_canvasGo != null && _canvasGo.activeSelf) _canvasGo.SetActive(false);
+        }
+
+        private static void ClearHoverState()
+        {
+            _hoverVoice = false;
+            _hoverMeme = false;
+            _hoverSpawnHomes = false;
+            _hoverGuaranteedGroves = false;
+            _hoverMarketToy = false;
+            _hoverAbsurdSkits = false;
         }
 
         // ------------------------------------------------------------------ Interaction & Cycling
@@ -233,15 +284,13 @@ namespace TsundereSlime
             if (show)
             {
                 _shownAt = now;
-                _hoverVoice = false;
-                _hoverMeme = false;
+                ClearHoverState();
                 if (_canvasGo != null && !_canvasGo.activeSelf) _canvasGo.SetActive(true);
                 if (_cardGo != null && !_cardGo.activeSelf) _cardGo.SetActive(true);
             }
             else
             {
-                _hoverVoice = false;
-                _hoverMeme = false;
+                ClearHoverState();
                 if (_cardGroup != null) _cardGroup.alpha = 0f;
                 if (_cardGo != null && _cardGo.activeSelf) _cardGo.SetActive(false);
                 if (_canvasGo != null && _canvasGo.activeSelf) _canvasGo.SetActive(false);
@@ -250,8 +299,7 @@ namespace TsundereSlime
 
         private static void TickPointerInteraction(float now)
         {
-            _hoverVoice = false;
-            _hoverMeme = false;
+            ClearHoverState();
 
             try
             {
@@ -261,6 +309,13 @@ namespace TsundereSlime
                 Vector2 pos = mouse.position.ReadValue();
                 _hoverVoice = IsScreenPointInRect(_voicePillRt, pos);
                 _hoverMeme = !_hoverVoice && IsScreenPointInRect(_memePillRt, pos);
+                _hoverSpawnHomes = !_hoverVoice && !_hoverMeme && IsScreenPointInRect(_spawnHomesPillRt, pos);
+                _hoverGuaranteedGroves = !_hoverVoice && !_hoverMeme && !_hoverSpawnHomes
+                    && IsScreenPointInRect(_guaranteedGrovesPillRt, pos);
+                _hoverMarketToy = !_hoverVoice && !_hoverMeme && !_hoverSpawnHomes && !_hoverGuaranteedGroves
+                    && IsScreenPointInRect(_marketToyPillRt, pos);
+                _hoverAbsurdSkits = !_hoverVoice && !_hoverMeme && !_hoverSpawnHomes && !_hoverGuaranteedGroves && !_hoverMarketToy
+                    && IsScreenPointInRect(_absurdSkitsPillRt, pos);
 
                 if (mouse.leftButton == null || !mouse.leftButton.wasPressedThisFrame)
                     return;
@@ -272,6 +327,22 @@ namespace TsundereSlime
                 else if (_hoverMeme)
                 {
                     OnClickMemeFrequency(now);
+                }
+                else if (_hoverSpawnHomes)
+                {
+                    OnClickSpawnHomes(now);
+                }
+                else if (_hoverGuaranteedGroves)
+                {
+                    OnClickGuaranteedGroves(now);
+                }
+                else if (_hoverMarketToy)
+                {
+                    OnClickMarketToy(now);
+                }
+                else if (_hoverAbsurdSkits)
+                {
+                    OnClickAbsurdSkits(now);
                 }
             }
             catch (Exception e)
@@ -318,11 +389,91 @@ namespace TsundereSlime
 
             TsundereConfig.Save();
             SyncLabelsIfNeeded(true);
+            PlayToggleFeedback(TsundereVisuals.SfxSpeechPip, 0.45f);
+        }
 
-            if (!TsundereConfig.IsPhraseVoiceMuted && HasWav(TsundereVisuals.SfxSpeechPip))
+        private static void OnClickSpawnHomes(float now)
+        {
+            _spawnHomesClickPulseUntil = now + 0.14f;
+            bool next = !GetSpawnHomesEnabled();
+            if (TsundereConfig.SpawnHomes != null) TsundereConfig.SpawnHomes.Value = next;
+            TsundereSpawns.UseSpawnHomes = next;
+            TsundereConfig.Save();
+            SyncLabelsIfNeeded(true);
+            PlayToggleFeedback(TsundereVisuals.SfxSpeechPip, 0.45f);
+        }
+
+        private static void OnClickGuaranteedGroves(float now)
+        {
+            _guaranteedGrovesClickPulseUntil = now + 0.14f;
+            bool next = !GetGuaranteedGrovesEnabled();
+            if (TsundereConfig.GuaranteedHabitatGroves != null) TsundereConfig.GuaranteedHabitatGroves.Value = next;
+            TsundereSpawns.GuaranteedGroves = next;
+            TsundereConfig.Save();
+            SyncLabelsIfNeeded(true);
+            PlayToggleFeedback(TsundereVisuals.SfxSpeechPip, 0.45f);
+        }
+
+        private static void OnClickMarketToy(float now)
+        {
+            _marketToyClickPulseUntil = now + 0.14f;
+            bool next = !GetMarketToySpawnEnabled();
+            if (TsundereConfig.PlortMarketToySpawn != null) TsundereConfig.PlortMarketToySpawn.Value = next;
+            TsundereToy.EnableMarketSpawn = next;
+            TsundereConfig.Save();
+            SyncLabelsIfNeeded(true);
+
+            if (next && HasWav(TsundereToy.SfxToySqueak))
+                PlayToggleFeedback(TsundereToy.SfxToySqueak, 0.42f);
+            else
+                PlayToggleFeedback(TsundereVisuals.SfxSpeechPip, 0.45f);
+        }
+
+        private static void OnClickAbsurdSkits(float now)
+        {
+            _absurdSkitsClickPulseUntil = now + 0.14f;
+            bool next = !GetAbsurdPropSkitsEnabled();
+            if (TsundereConfig.AbsurdPropSkits != null) TsundereConfig.AbsurdPropSkits.Value = next;
+            TsundereAbsurdTheater.Enabled = next;
+            if (!next)
             {
-                try { TsundereAudioPlayer.PlayClose2D(TsundereVisuals.SfxSpeechPip, 0.45f, false); } catch { }
+                try { TsundereAbsurdTheater.ClearAll(); } catch { }
             }
+            TsundereConfig.Save();
+            SyncLabelsIfNeeded(true);
+            PlayToggleFeedback(TsundereVisuals.SfxSpeechPip, 0.45f);
+        }
+
+        private static void PlayToggleFeedback(string soundId, float volumeScale)
+        {
+            if (TsundereConfig.IsPhraseVoiceMuted || !HasWav(soundId)) return;
+            try { TsundereAudioPlayer.PlayClose2D(soundId, volumeScale, false); } catch { }
+        }
+
+        private static bool GetSpawnHomesEnabled()
+        {
+            return TsundereConfig.SpawnHomes != null ? TsundereConfig.SpawnHomes.Value : TsundereSpawns.UseSpawnHomes;
+        }
+
+        private static bool GetGuaranteedGrovesEnabled()
+        {
+            return TsundereConfig.GuaranteedHabitatGroves != null
+                ? TsundereConfig.GuaranteedHabitatGroves.Value
+                : TsundereSpawns.GuaranteedGroves;
+        }
+
+        private static bool GetMarketToySpawnEnabled()
+        {
+            return TsundereConfig.PlortMarketToySpawn != null
+                ? TsundereConfig.PlortMarketToySpawn.Value
+                : TsundereToy.EnableMarketSpawn;
+        }
+
+        private static bool GetAbsurdPropSkitsEnabled()
+        {
+            return TsundereConfig.AbsurdPropSkits != null
+                ? TsundereConfig.AbsurdPropSkits.Value
+                : TsundereAbsurdTheater.Enabled;
         }
 
         private static void PlayVoicePreview(TsundereVoiceLanguage lang)
@@ -386,13 +537,21 @@ namespace TsundereSlime
             TsundereVoiceLanguage voiceLang = TsundereConfig.CurrentVoiceLanguage;
             bool memesEnabled = TsundereConfig.RandomMemeSounds != null && TsundereConfig.RandomMemeSounds.Value;
             float memeInterval = TsundereConfig.MemeIntervalSeconds != null ? TsundereConfig.MemeIntervalSeconds.Value : 48f;
+            bool spawnHomes = GetSpawnHomesEnabled();
+            bool guaranteedGroves = GetGuaranteedGrovesEnabled();
+            bool marketToy = GetMarketToySpawnEnabled();
+            bool absurdSkits = GetAbsurdPropSkitsEnabled();
 
             if (!force
                 && _labelsSynced
                 && string.Equals(_lastLangCode, langCode, StringComparison.Ordinal)
                 && _lastVoiceLang == voiceLang
                 && _lastMemesEnabled == memesEnabled
-                && Mathf.Abs(_lastMemeInterval - memeInterval) < 0.1f)
+                && Mathf.Abs(_lastMemeInterval - memeInterval) < 0.1f
+                && _lastSpawnHomes == spawnHomes
+                && _lastGuaranteedGroves == guaranteedGroves
+                && _lastMarketToySpawn == marketToy
+                && _lastAbsurdPropSkits == absurdSkits)
             {
                 return;
             }
@@ -402,6 +561,10 @@ namespace TsundereSlime
             _lastVoiceLang = voiceLang;
             _lastMemesEnabled = memesEnabled;
             _lastMemeInterval = memeInterval;
+            _lastSpawnHomes = spawnHomes;
+            _lastGuaranteedGroves = guaranteedGroves;
+            _lastMarketToySpawn = marketToy;
+            _lastAbsurdPropSkits = absurdSkits;
 
             bool ru = string.Equals(langCode, "ru", StringComparison.Ordinal);
 
@@ -413,10 +576,27 @@ namespace TsundereSlime
                 _voiceLabelText.text = SanitizeForFont(_font, ru ? "Озвучка фраз:" : "Phrase Voice:");
             if (_memeLabelText != null)
                 _memeLabelText.text = SanitizeForFont(_font, ru ? "Мемы и танцы:" : "Memes & Dances:");
+            if (_spawnHomesLabelText != null)
+                _spawnHomesLabelText.text = SanitizeForFont(_font, ru ? "Дикие рощи:" : "Wild Home Groves:");
+            if (_guaranteedGrovesLabelText != null)
+                _guaranteedGrovesLabelText.text = SanitizeForFont(_font, ru ? "Гарант в рощах:" : "Grove Greeting:");
+            if (_marketToyLabelText != null)
+                _marketToyLabelText.text = SanitizeForFont(_font, ru ? "Плюш у рынка:" : "Market Plushie:");
+            if (_absurdSkitsLabelText != null)
+                _absurdSkitsLabelText.text = SanitizeForFont(_font, ru ? "3D-сценки:" : "3D Prop Skits:");
+
             if (_voicePillText != null)
                 _voicePillText.text = SanitizeForFont(_font, FormatVoiceLanguage(voiceLang, ru));
             if (_memePillText != null)
                 _memePillText.text = SanitizeForFont(_font, FormatMemePreset(memesEnabled, memeInterval, ru));
+            if (_spawnHomesPillText != null)
+                _spawnHomesPillText.text = SanitizeForFont(_font, FormatToggle(spawnHomes, ru ? "Вкл (4 зоны)" : "On (4 zones)", ru));
+            if (_guaranteedGrovesPillText != null)
+                _guaranteedGrovesPillText.text = SanitizeForFont(_font, FormatToggle(guaranteedGroves, ru ? "Вкл (2 слайма)" : "On (2 slimes)", ru));
+            if (_marketToyPillText != null)
+                _marketToyPillText.text = SanitizeForFont(_font, FormatToggle(marketToy, ru ? "Вкл (рынок)" : "On (Market)", ru));
+            if (_absurdSkitsPillText != null)
+                _absurdSkitsPillText.text = SanitizeForFont(_font, FormatToggle(absurdSkits, ru ? "Вкл (9 шт.)" : "On (9 skits)", ru));
 
             if (_portraitImg != null)
             {
@@ -464,6 +644,11 @@ namespace TsundereSlime
             return ru ? "Редко (48 с)" : "Rare (48s)";
         }
 
+        private static string FormatToggle(bool enabled, string onLabel, bool ru)
+        {
+            return enabled ? onLabel : (ru ? "Выкл" : "Off");
+        }
+
         private static void TickVisuals(float now)
         {
             float age = Mathf.Max(0f, now - _shownAt);
@@ -485,6 +670,22 @@ namespace TsundereSlime
             UpdatePillVisual(
                 _memePillRt, _memePillBorderImg, _memePillFillImg, _memePillText,
                 _hoverMeme, memesOff, now < _memeClickPulseUntil);
+
+            UpdatePillVisual(
+                _spawnHomesPillRt, _spawnHomesPillBorderImg, _spawnHomesPillFillImg, _spawnHomesPillText,
+                _hoverSpawnHomes, !GetSpawnHomesEnabled(), now < _spawnHomesClickPulseUntil);
+
+            UpdatePillVisual(
+                _guaranteedGrovesPillRt, _guaranteedGrovesPillBorderImg, _guaranteedGrovesPillFillImg, _guaranteedGrovesPillText,
+                _hoverGuaranteedGroves, !GetGuaranteedGrovesEnabled(), now < _guaranteedGrovesClickPulseUntil);
+
+            UpdatePillVisual(
+                _marketToyPillRt, _marketToyPillBorderImg, _marketToyPillFillImg, _marketToyPillText,
+                _hoverMarketToy, !GetMarketToySpawnEnabled(), now < _marketToyClickPulseUntil);
+
+            UpdatePillVisual(
+                _absurdSkitsPillRt, _absurdSkitsPillBorderImg, _absurdSkitsPillFillImg, _absurdSkitsPillText,
+                _hoverAbsurdSkits, !GetAbsurdPropSkitsEnabled(), now < _absurdSkitsClickPulseUntil);
         }
 
         private static void UpdatePillVisual(
@@ -533,7 +734,7 @@ namespace TsundereSlime
                 scaler.referenceResolution = new Vector2(1920f, 1080f);
                 scaler.matchWidthOrHeight = 0.5f;
 
-                // Root card anchored top-right (-36, -36), size 436 x 164
+                // Root card anchored top-right (-36, -36), size 454 x 332
                 _cardGo = new GameObject("PauseSettingsCard");
                 _cardRt = _cardGo.AddComponent<RectTransform>();
                 _cardGo.transform.SetParent(_canvasGo.transform, false);
@@ -649,7 +850,7 @@ namespace TsundereSlime
                 // Row 1: Phrase Voice
                 BuildSettingRow(
                     "VoiceRow",
-                    -80f,
+                    -78f,
                     out _voiceLabelText,
                     out _voicePillRt,
                     out _voicePillBorderImg,
@@ -659,12 +860,65 @@ namespace TsundereSlime
                 // Row 2: Memes & Dances
                 BuildSettingRow(
                     "MemeRow",
-                    -128f,
+                    -120f,
                     out _memeLabelText,
                     out _memePillRt,
                     out _memePillBorderImg,
                     out _memePillFillImg,
                     out _memePillText);
+
+                // Section divider between Audio/Voice and v4.1.0 World & Theater toggles
+                var div2Go = new GameObject("DividerWorld");
+                var div2Rt = div2Go.AddComponent<RectTransform>();
+                div2Go.transform.SetParent(_cardGo.transform, false);
+                div2Rt.anchorMin = new Vector2(0f, 1f);
+                div2Rt.anchorMax = new Vector2(0f, 1f);
+                div2Rt.pivot = new Vector2(0f, 1f);
+                div2Rt.anchoredPosition = new Vector2(16f, -146f);
+                div2Rt.sizeDelta = new Vector2(CardWidth - 32f, 1.5f);
+                var div2Img = div2Go.AddComponent<Image>();
+                div2Img.color = DividerColor;
+                div2Img.raycastTarget = false;
+
+                // Row 3: Wild Home Groves (4 zones)
+                BuildSettingRow(
+                    "SpawnHomesRow",
+                    -172f,
+                    out _spawnHomesLabelText,
+                    out _spawnHomesPillRt,
+                    out _spawnHomesPillBorderImg,
+                    out _spawnHomesPillFillImg,
+                    out _spawnHomesPillText);
+
+                // Row 4: Guaranteed Grove Greeting
+                BuildSettingRow(
+                    "GuaranteedGrovesRow",
+                    -214f,
+                    out _guaranteedGrovesLabelText,
+                    out _guaranteedGrovesPillRt,
+                    out _guaranteedGrovesPillBorderImg,
+                    out _guaranteedGrovesPillFillImg,
+                    out _guaranteedGrovesPillText);
+
+                // Row 5: Plort Market Plushie Toy
+                BuildSettingRow(
+                    "MarketToyRow",
+                    -256f,
+                    out _marketToyLabelText,
+                    out _marketToyPillRt,
+                    out _marketToyPillBorderImg,
+                    out _marketToyPillFillImg,
+                    out _marketToyPillText);
+
+                // Row 6: Absurd 3D Prop Theater
+                BuildSettingRow(
+                    "AbsurdSkitsRow",
+                    -298f,
+                    out _absurdSkitsLabelText,
+                    out _absurdSkitsPillRt,
+                    out _absurdSkitsPillBorderImg,
+                    out _absurdSkitsPillFillImg,
+                    out _absurdSkitsPillText);
 
                 _cardGo.SetActive(false);
                 _canvasGo.SetActive(false);
@@ -694,9 +948,9 @@ namespace TsundereSlime
             labelRt.anchorMax = new Vector2(0f, 1f);
             labelRt.pivot = new Vector2(0f, 0.5f);
             labelRt.anchoredPosition = new Vector2(18f, centerY);
-            labelRt.sizeDelta = new Vector2(174f, 34f);
+            labelRt.sizeDelta = new Vector2(188f, 32f);
             labelText = labelGo.AddComponent<TextMeshProUGUI>();
-            labelText.fontSize = 16.5f;
+            labelText.fontSize = 16.0f;
             labelText.color = LabelColor;
             labelText.alignment = TextAlignmentOptions.MidlineLeft;
             labelText.overflowMode = TextOverflowModes.Ellipsis;
@@ -709,8 +963,8 @@ namespace TsundereSlime
             pillRt.anchorMin = new Vector2(0f, 1f);
             pillRt.anchorMax = new Vector2(0f, 1f);
             pillRt.pivot = new Vector2(0.5f, 0.5f);
-            pillRt.anchoredPosition = new Vector2(308f, centerY);
-            pillRt.sizeDelta = new Vector2(220f, 36f);
+            pillRt.anchoredPosition = new Vector2(326f, centerY);
+            pillRt.sizeDelta = new Vector2(220f, 34f);
 
             var pillBorderGo = new GameObject(prefix + "_PillBorder");
             var pillBorderRt = pillBorderGo.AddComponent<RectTransform>();
@@ -786,8 +1040,16 @@ namespace TsundereSlime
             if (_titleText != null) _titleText.font = _font;
             if (_voiceLabelText != null) _voiceLabelText.font = _font;
             if (_memeLabelText != null) _memeLabelText.font = _font;
+            if (_spawnHomesLabelText != null) _spawnHomesLabelText.font = _font;
+            if (_guaranteedGrovesLabelText != null) _guaranteedGrovesLabelText.font = _font;
+            if (_marketToyLabelText != null) _marketToyLabelText.font = _font;
+            if (_absurdSkitsLabelText != null) _absurdSkitsLabelText.font = _font;
             if (_voicePillText != null) _voicePillText.font = _font;
             if (_memePillText != null) _memePillText.font = _font;
+            if (_spawnHomesPillText != null) _spawnHomesPillText.font = _font;
+            if (_guaranteedGrovesPillText != null) _guaranteedGrovesPillText.font = _font;
+            if (_marketToyPillText != null) _marketToyPillText.font = _font;
+            if (_absurdSkitsPillText != null) _absurdSkitsPillText.font = _font;
         }
 
         private static TMP_FontAsset FindFontForLocale(string lang)

@@ -320,7 +320,22 @@ namespace TsundereSlime
                     "Не улыбайся так! Я вовсе НЕ придумываю этой игрушке имя!"),
                 new LineEntry(TsundereMood.SecretDere,
                     "Okay, maybe your taste in toys isn't completely hopeless...",
-                    "Ладно, вкус на игрушки у тебя, может, и не совсем безнадёжный...")
+                    "Ладно, вкус на игрушки у тебя, может, и не совсем безнадёжный..."),
+                new LineEntry(TsundereMood.FlusteredBlush,
+                    "W-what is THAT plushie?! It does NOT look like me!! ...Why does it squeak so cute?!",
+                    "Ч-что это за плюшка?! Она ВОВСЕ на меня не похожа!! ...Почему она так мило пищит?!"),
+                new LineEntry(TsundereMood.JealousTantrum,
+                    "Crimson bows and twin-tails?! Flattering knockoff, b-baka — give it here!!",
+                    "Алые бантики и два хвостика?! Наглая подделка, д-дурак — а ну дай сюда!!"),
+                new LineEntry(TsundereMood.PoutTurnAway,
+                    "Squeak-squeak! Hey, that plushie's golden bell is totally copying my choker!!",
+                    "Писк-писк! Эй, золотой колокольчик у этой игрушки нагло копирует мой чокер!!"),
+                new LineEntry(TsundereMood.ProudTsun,
+                    "Did you grab this Baka-Ribbon plushie at the Plort Market?! ...Hmph, I'll confiscate it!",
+                    "Ты добыл эту плюшевую Бака-Цундере у Маркета плортов?! ...Хмпф, конфискую!"),
+                new LineEntry(TsundereMood.SecretDere,
+                    "Stop grinning!! I'm ONLY cuddling this mini-me because it's soft — NOT because it's cute!!",
+                    "Хватит ухмыляться!! Я обнимаю эту мини-копию только за мягкость — вовсе не из-за милоты!!")
             },
 
             [TsundereTrigger.DereGift] = new[]

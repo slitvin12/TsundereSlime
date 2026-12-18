@@ -1,12 +1,19 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
 using CottonLibrary.Forge;
 using Il2Cpp;
+using Il2CppMonomiPark.KFC.FirstPerson;
+using Il2CppMonomiPark.SlimeRancher.Persist;
+using Il2CppMonomiPark.SlimeRancher.Player.CharacterController;
+using Il2CppMonomiPark.SlimeRancher.UI.MainMenu;
+using MelonLoader;
 using MelonLoader.Utils;
 using UnityEngine;
+using Object = UnityEngine.Object;
 
 namespace TsundereSlime
 {
@@ -20,6 +27,9 @@ namespace TsundereSlime
         static string _cmdDir;
         static StringBuilder _out;
         static bool _registered;
+        static float _fovLock;
+        static float _savedFov = -1f;
+        static bool _testAllRunning;
 
         static string CmdDir
         {
@@ -38,12 +48,12 @@ namespace TsundereSlime
             if (_registered) return;
             _registered = true;
             DevConsole.Register("tsun",
-                "tsun <showcase|spawn|spawnradiant|spawnlargo|testshrink|pose|unpose|jump|curls|mood|say|gift|boop|feed|trust|sound|elvoice|voice|act|face|emote|eatmc|questcall|inv|beatrix|react|time|vac|pedia|status|clear> - Tsundere Slime v4.0 dev commands",
+                "tsun <testall|showcase|spawns|homes|tp|toy|skit|sounds|photoshot|cam|camlook|goto|fov|loadsave|marketsell|spawn|spawnradiant|spawnlargo|testshrink|pose|unpose|jump|curls|mood|say|gift|boop|feed|trust|sound|elvoice|voice|act|face|emote|eatmc|questcall|inv|beatrix|react|time|vac|pedia|status|clear> - Tsundere Slime v4.2 dev commands",
                 a =>
                 {
                     if (a.Length < 2)
                     {
-                        Out("Usage: tsun <showcase|spawn|spawnradiant|spawnlargo|testshrink|pose|unpose|jump|curls|mood|say|gift|boop|feed|trust|sound|elvoice|voice|act|face|emote|eatmc|questcall|inv|beatrix|react|time|vac|pedia|status|clear>");
+                        Out("Usage: tsun <testall|showcase|spawns|homes|tp|toy|skit|sounds|photoshot|cam|camlook|goto|fov|loadsave|marketsell|spawn|spawnradiant|spawnlargo|testshrink|pose|unpose|jump|curls|mood|say|gift|boop|feed|trust|sound|elvoice|voice|act|face|emote|eatmc|questcall|inv|beatrix|react|time|vac|pedia|status|clear>");
                         return;
                     }
                     var sub = new string[a.Length - 1];
@@ -55,6 +65,12 @@ namespace TsundereSlime
         public static void Tick()
         {
             TickFrozenOnly();
+            if (_fovLock > 0f)
+            {
+                var cam = Camera.main;
+                if (cam != null && Mathf.Abs(cam.fieldOfView - _fovLock) > 0.05f)
+                    cam.fieldOfView = _fovLock;
+            }
             if (Time.unscaledTime < _nextPoll) return;
             _nextPoll = Time.unscaledTime + 0.4f;
 
@@ -156,8 +172,53 @@ namespace TsundereSlime
 
             switch (a[0].ToLowerInvariant())
             {
+                case "testall":
+                    TestAllCmd(a, Log);
+                    break;
                 case "showcase":
                     ShowcaseCmd(a, Log);
+                    break;
+                case "spawns":
+                    Log(TsundereSpawns.DescribeStatus());
+                    break;
+                case "homes":
+                    {
+                        int maxCount = Mathf.Clamp((int)F(a, 1, 15f), 1, 50);
+                        Log(TsundereSpawns.DescribeHomes(maxCount));
+                        break;
+                    }
+                case "tp":
+                    TpCmd(a, Log);
+                    break;
+                case "toy":
+                    ToyCmd(a, Log);
+                    break;
+                case "skit":
+                    SkitCmd(a, Log);
+                    break;
+                case "sounds":
+                    SoundsCmd(a, Log);
+                    break;
+                case "photoshot":
+                    PhotoShotCmd(a, Log);
+                    break;
+                case "cam":
+                    CamCmd(a, Log);
+                    break;
+                case "camlook":
+                    CamLookCmd(a, Log);
+                    break;
+                case "goto":
+                    GotoCmd(a, Log);
+                    break;
+                case "fov":
+                    FovCmd(a, Log);
+                    break;
+                case "loadsave":
+                    LoadSaveCmd(a, Log);
+                    break;
+                case "marketsell":
+                    MarketSellCmd(a, Log);
                     break;
                 case "spawn":
                     SpawnCmd(a, Log);
@@ -616,6 +677,11 @@ namespace TsundereSlime
         static void SoundCmd(string[] a, Action<string> log)
         {
             string arg = a.Length > 1 ? a[1] : "list";
+            if (string.Equals(arg, "audit", StringComparison.OrdinalIgnoreCase))
+            {
+                SoundsAuditCmd(log);
+                return;
+            }
             if (string.Equals(arg, "list", StringComparison.OrdinalIgnoreCase))
             {
                 string filter = a.Length > 2 ? a[2] : "";
@@ -974,6 +1040,764 @@ namespace TsundereSlime
             }
         }
 
+        static void TpCmd(string[] a, Action<string> log)
+        {
+            string dest = a.Length > 1 ? a[1].Trim().ToLowerInvariant() : "home";
+            if (dest == "home" || dest == "grove" || dest == "spawn")
+            {
+                TsundereSpawns.TeleportPlayerToNearestHome(out string msg);
+                log(msg);
+                return;
+            }
+            log($"tp: unknown target '{dest}' (usage: tsun tp home)");
+        }
+
+        static void ToyCmd(string[] a, Action<string> log)
+        {
+            string mode = a.Length > 1 ? a[1].Trim().ToLowerInvariant() : "status";
+            switch (mode)
+            {
+                case "spawn":
+                case "here":
+                    TsundereToy.SpawnInFrontOfPlayer(out string spawnMsg);
+                    log(spawnMsg);
+                    break;
+                case "market":
+                case "plortmarket":
+                    TsundereToy.SpawnAtPlortMarket(true, out string marketMsg);
+                    log(marketMsg);
+                    break;
+                case "status":
+                case "info":
+                    log(TsundereToy.DescribeStatus());
+                    break;
+                default:
+                    log($"toy: unknown arg '{mode}' (status|spawn|market)");
+                    break;
+            }
+        }
+
+        static void SkitCmd(string[] a, Action<string> log)
+        {
+            string key = a.Length > 1 ? a[1].Trim().ToLowerInvariant() : "list";
+            if (key == "list" || key == "help")
+            {
+                TsundereAbsurdTheater.TriggerSkit(null, "list", false, out string listMsg);
+                log(listMsg);
+                return;
+            }
+            if (key == "stop" || key == "clear" || key == "off")
+            {
+                TsundereAbsurdTheater.TriggerSkit(null, "stop", false, out string stopMsg);
+                log(stopMsg);
+                return;
+            }
+            if (key == "status" || key == "info")
+            {
+                log(TsundereAbsurdTheater.DescribeStatus());
+                return;
+            }
+
+            var beh = NearestBehaviour();
+            if (beh == null || beh.gameObject == null)
+            {
+                log($"skit '{key}': no Tsundere slime found nearby (23 skits: airplane, scooter, tank, helm, bonk, ufo, sax, jojo, alarm, metalpipe, zawarudo, titan, nuke, siren, yippee, wings, pacifier, boombox, raincloud, crown, helicopter, anvil, radar | list | stop)");
+                return;
+            }
+            TsundereAbsurdTheater.TriggerSkit(beh.gameObject, key, true, out string msg);
+            log(msg);
+        }
+
+        static void TestAllCmd(string[] a, Action<string> log)
+        {
+            if (_testAllRunning)
+            {
+                log("testall: already running");
+                return;
+            }
+            string mode = a.Length > 1 ? a[1].Trim().ToLowerInvariant() : "full";
+            if (mode != "sounds" && mode != "skits" && mode != "full")
+            {
+                log($"testall: unknown mode '{mode}' (usage: tsun testall [sounds|skits|full])");
+                return;
+            }
+            if (!World.InGame || TsundereMod.SlimeDef == null)
+            {
+                log("testall: not in active gameplay or TsundereSlime disabled");
+                return;
+            }
+            MelonCoroutines.Start(TestAllCo(mode));
+            log($"testall: started '{mode}' verification suite (report -> UserData\\TsundereSlime\\testall_report.txt)");
+        }
+
+        static IEnumerator TestAllCo(string mode)
+        {
+            _testAllRunning = true;
+            bool runSounds = mode == "sounds" || mode == "full";
+            bool runSkits = mode == "skits" || mode == "full";
+            bool runWorld = mode == "full";
+
+            var report = new StringBuilder();
+            report.AppendLine($"# Tsundere Slime v4.2.0 TestAll Report (mode={mode})");
+
+            int soundPass = 0, soundTotal = 0;
+            int skitPass = 0, skitTotal = 0;
+            int totalFails = 0;
+            bool spawnsOk = true;
+            bool toyOk = true;
+
+            bool prevTheaterEnabled = TsundereAbsurdTheater.Enabled;
+            GameObject tempSlime = null;
+
+            void LogLine(string m)
+            {
+                if (TsundereMod.Log != null) TsundereMod.Log.Msg("[tsun] " + m);
+            }
+
+            try
+            {
+                // Ensure a nearby live Tsundere slime within hearing distance
+                GameObject slimeGo = null;
+                TsundereSlimeBehaviour beh = NearestBehaviour();
+                var cam = Camera.main;
+                Vector3 viewerPos = cam != null ? cam.transform.position : World.PlayerPos;
+                if (beh != null && beh.gameObject != null && Vector3.Distance(viewerPos, beh.transform.position) <= 6.5f)
+                {
+                    slimeGo = beh.gameObject;
+                }
+                else
+                {
+                    Vector3 spawnPos = World.InFrontOfCamera(2.8f);
+                    tempSlime = World.Spawn(TsundereMod.SlimeDef, spawnPos);
+                    if (tempSlime != null)
+                    {
+                        slimeGo = tempSlime;
+                        yield return null;
+                        yield return null;
+                        beh = slimeGo.GetComponent<TsundereSlimeBehaviour>();
+                    }
+                }
+
+                if (slimeGo == null)
+                {
+                    totalFails++;
+                    report.AppendLine("[FAIL] setup: could not obtain or spawn a live Tsundere slime");
+                    LogLine("[TESTALL_DONE] sounds=0/0 skits=0/0 spawns=FAIL toy=FAIL fails=1");
+                    WriteTestAllReport(report.ToString());
+                    yield break;
+                }
+
+                // 1. Sounds verification (all catalog entries + 5 v1.0 base WAVs = 151 total)
+                if (runSounds)
+                {
+                    report.AppendLine();
+                    report.AppendLine("## Sounds Verification");
+                    var ids = new List<string>();
+                    var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                    var catalog = TsundereSoundCatalog.All;
+                    if (catalog != null)
+                    {
+                        for (int i = 0; i < catalog.Count; i++)
+                        {
+                            var e = catalog[i];
+                            if (e == null || string.IsNullOrEmpty(e.Id)) continue;
+                            if (seen.Add(e.Id)) ids.Add(e.Id);
+                        }
+                    }
+
+                    string[] baseV1 =
+                    {
+                        "tsundere_baka_pop",
+                        "tsundere_blush_steam",
+                        "tsundere_dere_purr",
+                        "tsundere_hmph",
+                        "tsundere_speech_pip"
+                    };
+                    for (int i = 0; i < baseV1.Length; i++)
+                    {
+                        if (seen.Add(baseV1[i])) ids.Add(baseV1[i]);
+                    }
+
+                    soundTotal = ids.Count;
+                    for (int i = 0; i < ids.Count; i++)
+                    {
+                        if (slimeGo == null)
+                        {
+                            totalFails++;
+                            report.AppendLine($"[FAIL] sound {ids[i]}: slime destroyed mid-test");
+                            continue;
+                        }
+
+                        // Keep test slime within hearing distance if it hopped away
+                        var cNow = Camera.main;
+                        Vector3 vNow = cNow != null ? cNow.transform.position : World.PlayerPos;
+                        if (Vector3.Distance(vNow, slimeGo.transform.position) > 6.5f)
+                        {
+                            slimeGo.transform.position = World.InFrontOfCamera(2.8f);
+                        }
+
+                        string id = ids[i];
+                        bool hasWav = false;
+                        AudioClip clip = null;
+                        bool played = false;
+                        string err = null;
+
+                        try
+                        {
+                            hasWav = TsundereMod.HasEmbeddedWav(id);
+                            clip = TsundereAudioPlayer.GetClip(id);
+                            if (hasWav && clip != null && clip.samples > 0 && clip.length > 0.04f)
+                            {
+                                played = TsundereAudioPlayer.PlayOnSlime(slimeGo, id, interruptCurrent: true);
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            err = ex.Message;
+                        }
+
+                        bool ok = err == null && hasWav && clip != null && clip.samples > 0 && clip.length > 0.04f && played;
+                        if (ok)
+                        {
+                            soundPass++;
+                            report.AppendLine($"[PASS] sound {id} samples={clip.samples} len={clip.length:0.00}s");
+                        }
+                        else
+                        {
+                            totalFails++;
+                            int smpl = clip != null ? clip.samples : 0;
+                            float len = clip != null ? clip.length : 0f;
+                            report.AppendLine($"[FAIL] sound {id} hasWav={hasWav} clip={(clip != null)} samples={smpl} len={len:0.00}s played={played} err={err ?? "none"}");
+                        }
+
+                        if ((i & 7) == 7) yield return null;
+                    }
+
+                    TsundereAudioPlayer.StopOnSlime(slimeGo);
+                    TsundereAudioPlayer.StopAll();
+                    yield return null;
+                }
+
+                // 2. Skits verification (all 23 TsundereAbsurdTheater.SkitKeys)
+                if (runSkits)
+                {
+                    report.AppendLine();
+                    report.AppendLine("## Skits Verification");
+                    TsundereAbsurdTheater.Enabled = true;
+
+                    var skitKeys = TsundereAbsurdTheater.SkitKeys;
+                    skitTotal = skitKeys != null ? skitKeys.Count : 0;
+                    Vector3 canonical = beh != null ? beh.CanonicalScale : Vector3.one;
+
+                    if (skitKeys != null)
+                    {
+                        for (int i = 0; i < skitKeys.Count; i++)
+                        {
+                            string key = skitKeys[i];
+                            if (slimeGo == null)
+                            {
+                                totalFails++;
+                                report.AppendLine($"[FAIL] skit {key}: slime destroyed mid-test");
+                                continue;
+                            }
+
+                            bool started = false;
+                            string startMsg = "";
+                            string err = null;
+                            try
+                            {
+                                started = TsundereAbsurdTheater.TriggerSkit(slimeGo, key, playAudio: false, out startMsg);
+                            }
+                            catch (Exception ex)
+                            {
+                                err = ex.Message;
+                            }
+
+                            yield return null;
+                            yield return null;
+
+                            bool inspected = false;
+                            string activeKey = "";
+                            int meshes = 0, verts = 0, mats = 0;
+                            try
+                            {
+                                inspected = TsundereAbsurdTheater.InspectActiveSkit(slimeGo, out activeKey, out meshes, out verts, out mats);
+                            }
+                            catch (Exception ex)
+                            {
+                                err = ex.Message;
+                            }
+
+                            try
+                            {
+                                TsundereAbsurdTheater.TriggerSkit(slimeGo, "stop", false, out _);
+                            }
+                            catch (Exception ex)
+                            {
+                                if (err == null) err = ex.Message;
+                            }
+
+                            yield return null;
+
+                            float scaleDiff = slimeGo != null ? Vector3.Distance(slimeGo.transform.localScale, canonical) : 99f;
+                            bool ok = err == null && started && inspected && meshes > 0 && verts > 0 && mats > 0 && scaleDiff <= 0.02f;
+                            if (ok)
+                            {
+                                skitPass++;
+                                report.AppendLine($"[PASS] skit {key} active={activeKey} meshes={meshes} verts={verts} mats={mats} scaleDiff={scaleDiff:0.000}");
+                            }
+                            else
+                            {
+                                totalFails++;
+                                report.AppendLine($"[FAIL] skit {key} started={started} insp={inspected} active={activeKey} meshes={meshes} verts={verts} mats={mats} scaleDiff={scaleDiff:0.000} msg='{startMsg}' err={err ?? "none"}");
+                            }
+                        }
+                    }
+
+                    TsundereAbsurdTheater.ClearAll();
+                    TsundereChoreography.ClearAll();
+                }
+
+                // 3. Spawns & Toy verification
+                if (runWorld)
+                {
+                    report.AppendLine();
+                    report.AppendLine("## Spawns & Toy Verification");
+
+                    string spawnDesc = "";
+                    try { spawnDesc = TsundereSpawns.DescribeStatus(); }
+                    catch (Exception ex) { spawnsOk = false; spawnDesc = "error: " + ex.Message; }
+                    if (string.IsNullOrEmpty(spawnDesc) || TsundereSpawns.TargetZoneTokens == null || TsundereSpawns.TargetZoneTokens.Length < 4)
+                        spawnsOk = false;
+
+                    if (spawnsOk)
+                        report.AppendLine($"[PASS] spawns loadedHomes={TsundereSpawns.LoadedHomeCount} status=({spawnDesc})");
+                    else
+                    {
+                        totalFails++;
+                        report.AppendLine($"[FAIL] spawns status=({spawnDesc})");
+                    }
+
+                    string toyDesc = "";
+                    int liveToys = -1;
+                    try
+                    {
+                        liveToys = TsundereToy.CountLiveToys();
+                        toyDesc = TsundereToy.DescribeStatus();
+                        toyOk = TsundereToy.ToyDef != null && liveToys >= 0;
+                    }
+                    catch (Exception ex)
+                    {
+                        toyOk = false;
+                        toyDesc = "error: " + ex.Message;
+                    }
+
+                    if (toyOk)
+                        report.AppendLine($"[PASS] toy def={TsundereToy.ToyDef.name} live={liveToys} status=({toyDesc})");
+                    else
+                    {
+                        totalFails++;
+                        report.AppendLine($"[FAIL] toy def={(TsundereToy.ToyDef != null)} live={liveToys} status=({toyDesc})");
+                    }
+                }
+
+                string spawnsStr = runWorld ? (spawnsOk ? "OK" : "FAIL") : "SKIP";
+                string toyStr = runWorld ? (toyOk ? "OK" : "FAIL") : "SKIP";
+                string summary = $"[TESTALL_DONE] sounds={soundPass}/{soundTotal} skits={skitPass}/{skitTotal} spawns={spawnsStr} toy={toyStr} fails={totalFails}";
+                report.AppendLine();
+                report.AppendLine(summary);
+                WriteTestAllReport(report.ToString());
+                LogLine(summary);
+            }
+            finally
+            {
+                TsundereAbsurdTheater.Enabled = prevTheaterEnabled;
+                if (tempSlime != null)
+                {
+                    try { World.Despawn(tempSlime, "TsundereSlime.TestAll"); } catch { }
+                }
+                _testAllRunning = false;
+            }
+        }
+
+        static void WriteTestAllReport(string content)
+        {
+            try
+            {
+                string path = Path.Combine(CmdDir, "testall_report.txt");
+                File.WriteAllText(path, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            }
+            catch { }
+        }
+
+        static void SoundsCmd(string[] a, Action<string> log)
+        {
+            string mode = a.Length > 1 ? a[1].Trim().ToLowerInvariant() : "audit";
+            if (mode == "audit" || mode == "check" || mode == "verify")
+            {
+                SoundsAuditCmd(log);
+                return;
+            }
+            SoundCmd(a, log);
+        }
+
+        static void SoundsAuditCmd(Action<string> log)
+        {
+            var all = TsundereSoundCatalog.All;
+            int total = all != null ? all.Count : 0;
+            int present = 0;
+            int missing = 0;
+            if (all != null)
+            {
+                for (int i = 0; i < all.Count; i++)
+                {
+                    var e = all[i];
+                    if (e == null || string.IsNullOrEmpty(e.Id)) continue;
+                    if (TsundereMod.HasEmbeddedWav(e.Id))
+                    {
+                        present++;
+                    }
+                    else
+                    {
+                        missing++;
+                        log($"  MISSING WAV: {e.Id} (cat={e.Category}, act={e.Act})");
+                    }
+                }
+            }
+            log($"audit: {present}/{total} WAV assets present, {missing} missing");
+        }
+
+        // ------------------------------------------------------------------ v4.1.0 Photography, Camera, Save Load & Market QA Helpers
+
+        static void PhotoShotCmd(string[] a, Action<string> log)
+        {
+            var cam = Camera.main;
+            if (cam == null) { log("photoshot: no Camera.main"); return; }
+
+            string rawName = a.Length > 1 ? a[1] : "shot";
+            var sb = new StringBuilder(rawName.Length);
+            for (int i = 0; i < rawName.Length; i++)
+            {
+                char ch = rawName[i];
+                if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '-')
+                    sb.Append(ch);
+            }
+            string safeName = sb.Length > 0 ? sb.ToString() : "shot";
+            float targetFov = Mathf.Clamp(F(a, 2, 50f), 20f, 110f);
+
+            const int width = 1920;
+            const int height = 1080;
+            RenderTexture prevTarget = cam.targetTexture;
+            RenderTexture prevActive = RenderTexture.active;
+            float prevFov = cam.fieldOfView;
+            RenderTexture rt = null;
+            Texture2D tex = null;
+
+            try
+            {
+                rt = RenderTexture.GetTemporary(width, height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                cam.fieldOfView = targetFov;
+                cam.targetTexture = rt;
+                cam.Render();
+
+                RenderTexture.active = rt;
+                tex = new Texture2D(width, height, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0f, 0f, width, height), 0, 0);
+                tex.Apply();
+
+                byte[] png = Il2CppImageConversionManager.EncodeToPNG(tex);
+                if (png == null || png.Length == 0)
+                {
+                    log("photoshot: EncodeToPNG returned empty buffer");
+                    return;
+                }
+
+                string shotsDir = Path.Combine(MelonEnvironment.UserDataDirectory, "TsundereSlime", "shots");
+                Directory.CreateDirectory(shotsDir);
+                string outPath = Path.Combine(shotsDir, safeName + ".png");
+                File.WriteAllBytes(outPath, png);
+                log($"photoshot: saved {outPath} ({width}x{height}, fov={targetFov:0.#}, bytes={png.Length})");
+            }
+            catch (Exception e)
+            {
+                log($"photoshot: failed ({e.Message})");
+            }
+            finally
+            {
+                if (cam != null)
+                {
+                    cam.targetTexture = prevTarget;
+                    cam.fieldOfView = _fovLock > 0f ? _fovLock : prevFov;
+                }
+                RenderTexture.active = prevActive;
+                if (rt != null) RenderTexture.ReleaseTemporary(rt);
+                if (tex != null) Object.Destroy(tex);
+            }
+        }
+
+        static void ApplyLookAngles(float yaw, float pitch, out int controllers)
+        {
+            controllers = 0;
+            foreach (var cc in Object.FindObjectsOfType<SRCharacterController>())
+            {
+                if (cc == null) continue;
+                cc.Rotation = Quaternion.Euler(0f, yaw, 0f);
+                controllers++;
+            }
+            foreach (var fc in Object.FindObjectsOfType<FirstPersonCameraController>())
+            {
+                if (fc == null) continue;
+                fc.SetRotation(Quaternion.Euler(pitch, yaw, 0f));
+                controllers++;
+            }
+        }
+
+        static void CamCmd(string[] a, Action<string> log)
+        {
+            if (a.Length < 4)
+            {
+                var curCam = Camera.main;
+                if (curCam == null) { log("cam: no Camera.main"); return; }
+                Vector3 p = curCam.transform.position;
+                Vector3 e = curCam.transform.eulerAngles;
+                float pitch = e.x > 180f ? e.x - 360f : e.x;
+                log($"cam pos=({p.x:0.00}, {p.y:0.00}, {p.z:0.00}) yaw={e.y:0.0} pitch={pitch:0.0} fov={curCam.fieldOfView:0.#}");
+                return;
+            }
+            float x = F(a, 1, 0f);
+            float y = F(a, 2, 0f);
+            float z = F(a, 3, 0f);
+            float yaw = F(a, 4, 0f);
+            float pitchArg = F(a, 5, 0f);
+
+            bool ok = World.TeleportPlayer(new Vector3(x, y, z));
+            ApplyLookAngles(yaw, pitchArg, out int ctrls);
+            log($"cam teleport={ok} pos=({x:0.00}, {y:0.00}, {z:0.00}) yaw={yaw:0.0} pitch={pitchArg:0.0} ({ctrls} controllers)");
+        }
+
+        static void CamLookCmd(string[] a, Action<string> log)
+        {
+            if (a.Length < 2) { log("camlook: usage camlook <yaw> [pitch] OR camlook <tx> <ty> <tz>"); return; }
+            var cam = Camera.main;
+            float yaw = F(a, 1, 0f);
+            float pitch = F(a, 2, 0f);
+            if (a.Length >= 4 && cam != null)
+            {
+                Vector3 target = new Vector3(F(a, 1, 0f), F(a, 2, 0f), F(a, 3, 0f));
+                Vector3 d = target - cam.transform.position;
+                yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+                pitch = -Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg;
+            }
+            ApplyLookAngles(yaw, pitch, out int ctrls);
+            log($"camlook yaw={yaw:0.0} pitch={pitch:0.0} ({ctrls} controllers)");
+        }
+
+        static void GotoCmd(string[] a, Action<string> log)
+        {
+            if (a.Length < 4) { log("goto: usage goto <x> <y> <z> [yaw]"); return; }
+            float x = F(a, 1, 0f);
+            float y = F(a, 2, 0f);
+            float z = F(a, 3, 0f);
+            bool ok = World.TeleportPlayer(new Vector3(x, y, z));
+            if (a.Length >= 5)
+            {
+                float yaw = F(a, 4, 0f);
+                ApplyLookAngles(yaw, 0f, out int ctrls);
+                log($"goto teleport={ok} pos=({x:0.00}, {y:0.00}, {z:0.00}) yaw={yaw:0.0} ({ctrls} controllers)");
+                return;
+            }
+            log($"goto teleport={ok} pos=({x:0.00}, {y:0.00}, {z:0.00})");
+        }
+
+        static void FovCmd(string[] a, Action<string> log)
+        {
+            var cam = Camera.main;
+            if (a.Length < 2 || string.Equals(a[1], "status", StringComparison.OrdinalIgnoreCase))
+            {
+                float cur = cam != null ? cam.fieldOfView : -1f;
+                log($"fov current={cur:0.#} lock={(_fovLock > 0f ? _fovLock.ToString("0.#", CultureInfo.InvariantCulture) : "off")}");
+                return;
+            }
+            if (string.Equals(a[1], "off", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(a[1], "reset", StringComparison.OrdinalIgnoreCase))
+            {
+                _fovLock = 0f;
+                if (cam != null && _savedFov > 0f) cam.fieldOfView = _savedFov;
+                _savedFov = -1f;
+                log("fov: lock cleared");
+                return;
+            }
+            float deg = Mathf.Clamp(F(a, 1, 50f), 20f, 110f);
+            if (cam != null && _savedFov <= 0f) _savedFov = cam.fieldOfView;
+            _fovLock = deg;
+            if (cam != null) cam.fieldOfView = deg;
+            log($"fov -> locked {deg:0.#}");
+        }
+
+        static void LoadSaveCmd(string[] a, Action<string> log)
+        {
+            string saveName = a.Length > 1 ? a[1].Trim() : "20261211115556_6";
+            MelonCoroutines.Start(LoadSaveCo(saveName));
+            log($"loadsave: queued hands-free load for '{saveName}' (autosave will be disabled)");
+        }
+
+        static IEnumerator LoadSaveCo(string saveName)
+        {
+            void LogCo(string m)
+            {
+                if (TsundereMod.Log != null) TsundereMod.Log.Msg("[tsun] " + m);
+            }
+
+            try
+            {
+                var prompt = Object.FindObjectOfType<StandaloneEngagementPrompt>();
+                if (prompt != null && prompt.isActiveAndEnabled)
+                {
+                    LogCo("loadsave: dismissing StandaloneEngagementPrompt");
+                    try { prompt.OnSuccessfullyEstablishedUser(); } catch { }
+                }
+            }
+            catch { }
+
+            float deadline = Time.unscaledTime + 10.0f;
+            Il2CppMonomiPark.SlimeRancher.AutoSaveDirector asd = null;
+            while (Time.unscaledTime < deadline)
+            {
+                var gc = GameContext.Instance;
+                if (gc != null && gc.AutoSaveDirector != null)
+                {
+                    asd = gc.AutoSaveDirector;
+                    break;
+                }
+                yield return new WaitForSecondsRealtime(0.25f);
+            }
+
+            if (asd == null)
+            {
+                LogCo("loadsave: AutoSaveDirector not ready after 10s");
+                yield break;
+            }
+
+            // Always disable autosave before loading a test save so user saves are never overwritten
+            try { asd.SetAutosaveDisabled(true); } catch { }
+
+            yield return new WaitForSecondsRealtime(0.35f);
+
+            Summary best = null;
+            try
+            {
+                bool useLatest = string.IsNullOrEmpty(saveName) ||
+                                 string.Equals(saveName, "continue", StringComparison.OrdinalIgnoreCase) ||
+                                 string.Equals(saveName, "latest", StringComparison.OrdinalIgnoreCase);
+
+                if (!useLatest)
+                {
+                    var saves = asd.GetSavesByGameName(saveName);
+                    if (saves != null)
+                    {
+                        for (int i = 0; i < saves.Count; i++)
+                        {
+                            var s = saves[i];
+                            if (s != null && !s.IsInvalid && (best == null || s.SaveNumber > best.SaveNumber))
+                                best = s;
+                        }
+                    }
+                }
+
+                if (best == null && useLatest)
+                {
+                    best = asd.GetSaveToContinue();
+                }
+
+                if (best == null)
+                {
+                    var allMap = asd.AvailableGamesByGameName();
+                    if (allMap != null)
+                    {
+                        foreach (var kv in allMap)
+                        {
+                            if (kv.Key == null || kv.Value == null) continue;
+                            if (!useLatest && kv.Key.IndexOf(saveName, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                            for (int i = 0; i < kv.Value.Count; i++)
+                            {
+                                var s = kv.Value[i];
+                                if (s != null && !s.IsInvalid && (best == null || s.SaveNumber > best.SaveNumber))
+                                    best = s;
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                LogCo($"loadsave: lookup failed ({e.Message})");
+                yield break;
+            }
+
+            if (best == null)
+            {
+                LogCo($"loadsave: save '{saveName}' not found");
+                yield break;
+            }
+
+            try
+            {
+                var ms = new Il2CppSystem.IO.MemoryStream();
+                asd._storageProvider.GetGameData(best.SaveName, ms);
+                ms.Seek(0L, Il2CppSystem.IO.SeekOrigin.Begin);
+                asd.SetAutosaveDisabled(true);
+                LogCo($"loadsave: BeginLoad name='{best.Name}' save='{best.SaveName}' (#{best.SaveNumber}) autosaveDisabled=true");
+                asd.BeginLoad(best.SaveIdentifier, ms.Cast<Il2CppSystem.IO.Stream>());
+            }
+            catch (Exception e)
+            {
+                LogCo($"loadsave: BeginLoad failed ({e.Message})");
+            }
+        }
+
+        static void MarketSellCmd(string[] a, Action<string> log)
+        {
+            if (!World.InGame || TsundereMod.PlortType == null)
+            {
+                log("marketsell: not in game or TsunderePlort unavailable");
+                return;
+            }
+            int count = Mathf.Clamp((int)F(a, 1, 1f), 1, 25);
+            var cam = Camera.main;
+            Vector3 from = cam != null ? cam.transform.position : World.PlayerPos;
+
+            ScorePlort best = null;
+            float bestDistSqr = float.MaxValue;
+            foreach (var sp in Object.FindObjectsOfType<ScorePlort>())
+            {
+                if (sp == null) continue;
+                float d2 = (sp.transform.position - from).sqrMagnitude;
+                if (d2 < bestDistSqr)
+                {
+                    bestDistSqr = d2;
+                    best = sp;
+                }
+            }
+
+            if (best == null)
+            {
+                log("marketsell: no ScorePlort intake loaded");
+                return;
+            }
+
+            var col = best.GetComponent<Collider>();
+            Vector3 intakePos = col != null ? col.bounds.center : best.transform.position;
+            int spawned = 0;
+            for (int i = 0; i < count; i++)
+            {
+                var go = World.Spawn(TsundereMod.PlortType, intakePos + Vector3.up * (0.12f * i));
+                if (go != null) spawned++;
+            }
+
+            log($"marketsell: dropped {spawned}/{count}x TsunderePlort into {best.gameObject.name} at ({intakePos.x:0.00}, {intakePos.y:0.00}, {intakePos.z:0.00}) ({Mathf.Sqrt(bestDistSqr):0.0}m)");
+        }
+
         static void ReactCmd(string[] a, Action<string> log)
         {
             var beh = NearestBehaviour();
@@ -1160,15 +1984,19 @@ namespace TsundereSlime
                 nearInfo = $"{near.gameObject.name} id={actorId} scale={curScale:0.00}/{canonScale:0.00} radiant={isRad} mood={near.CurrentMood} trust={near.Trust:0.00} act={actStyle} canChoreo={near.CanStartChoreography} audio={playing} largo={near.IsLargo}";
             }
 
-            log($"active={live} radiant={radiantLive} curlRigs={TsundereCurlPhysics.ActiveRigCount} bubbles={TsundereSpeechHud.ActiveBubbleCount} sounds={catalogCount} voiceLang={TsundereConfig.CurrentVoiceLanguage} pauseUi={TsunderePauseSettingsUi.IsVisible} showcase={TsundereShowcase.State}({TsundereShowcase.CurrentChapterNumber}/{TsundereShowcase.TotalChapterCount}) pedia=({TsunderePedia.DescribeStatus()}) savedActors={TsunderePersistence.SavedActorCount} inVac={vacCount}(slot={vacSlot}) questCalls={TsundereQuestHooks.CallsIntercepted} lastBeatrix={TsunderePlayerWatcher.LastAction} plortPrice={price} nearest=({nearInfo})");
+            log($"active={live} radiant={radiantLive} curlRigs={TsundereCurlPhysics.ActiveRigCount} bubbles={TsundereSpeechHud.ActiveBubbleCount} sounds={catalogCount} voiceLang={TsundereConfig.CurrentVoiceLanguage} pauseUi={TsunderePauseSettingsUi.IsVisible} homes={TsundereSpawns.LoadedHomeCount} toys={TsundereToy.CountLiveToys()} theater={TsundereAbsurdTheater.ActiveCount} showcase={TsundereShowcase.State}({TsundereShowcase.CurrentChapterNumber}/{TsundereShowcase.TotalChapterCount}) pedia=({TsunderePedia.DescribeStatus()}) savedActors={TsunderePersistence.SavedActorCount} inVac={vacCount}(slot={vacSlot}) questCalls={TsundereQuestHooks.CallsIntercepted} lastBeatrix={TsunderePlayerWatcher.LastAction} plortPrice={price} nearest=({nearInfo})");
         }
 
         static void ClearCmd(Action<string> log)
         {
             TsundereShowcase.Stop();
+            _fovLock = 0f;
+            if (_savedFov > 0f && Camera.main != null) Camera.main.fieldOfView = _savedFov;
+            _savedFov = -1f;
             ClearFrozen();
             TsundereAudioPlayer.StopAll();
             TsundereChoreography.ClearAll();
+            TsundereAbsurdTheater.ClearAll();
             TsundereCurlPhysics.ClearAll();
             TsundereEmoteProps.ClearAll();
             TsundereInventoryChat.Clear();
@@ -1300,6 +2128,27 @@ namespace TsundereSlime
                 case "dazzled": case "shield": case "blind": case "flashlight": style = TsundereActStyle.DazzledShield; return true;
                 case "sleepy": case "nod": case "drowsy": style = TsundereActStyle.SleepyHeadNod; return true;
                 case "camera": case "photo": case "idolpose": case "camerapose": style = TsundereActStyle.CameraIdolPose; return true;
+                case "airplane": case "plane": case "crash": case "turbina": style = TsundereActStyle.AirplaneCrash; return true;
+                case "scooter": case "samokat": style = TsundereActStyle.ScooterDrift; return true;
+                case "tank": case "probitie": style = TsundereActStyle.TankProbitie; return true;
+                case "helm": case "shturval": case "captain": style = TsundereActStyle.CaptainHelm; return true;
+                case "bonk": case "hammer": case "mallet": style = TsundereActStyle.GiantBonkHammer; return true;
+                case "ufo": case "saucer": case "abduction": style = TsundereActStyle.UfoAbduction; return true;
+                case "alarmkick": case "clock": case "budilnik": style = TsundereActStyle.AlarmClockKick; return true;
+                case "metalpipe": case "pipe": style = TsundereActStyle.MetalPipeDrop; return true;
+                case "zawarudo": case "timestop": case "dio": style = TsundereActStyle.ZaWarudoStop; return true;
+                case "titan": case "lightning": case "aot": style = TsundereActStyle.TitanLightning; return true;
+                case "nuke": case "nuclear": case "button": style = TsundereActStyle.NuclearButton; return true;
+                case "siren": case "police": case "emergency": style = TsundereActStyle.EmergencySiren; return true;
+                case "yippee": case "party": case "confetti": style = TsundereActStyle.YippeeParty; return true;
+                case "wings": case "fairy": case "mahou": style = TsundereActStyle.FairyWingsFly; return true;
+                case "pacifier": case "baby": case "gugugaga": style = TsundereActStyle.BabyPacifier; return true;
+                case "boombox": case "dj": case "hardbass": style = TsundereActStyle.BoomboxSquat; return true;
+                case "raincloud": case "storm": case "cloud": style = TsundereActStyle.RaincloudStorm; return true;
+                case "crown": case "ojou": case "royal": style = TsundereActStyle.RoyalCrownOjou; return true;
+                case "helicopter": case "copter": case "heli": style = TsundereActStyle.HelicopterSpin; return true;
+                case "anvil": case "crush": case "100t": style = TsundereActStyle.AnvilCrush; return true;
+                case "radar": case "holo": case "scan": style = TsundereActStyle.RadarHoloScan; return true;
             }
             foreach (TsundereActStyle val in Enum.GetValues(typeof(TsundereActStyle)))
             {

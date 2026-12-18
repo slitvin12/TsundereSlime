@@ -24,9 +24,12 @@ namespace TsundereSlime
             public MaterialSwap FaceSwap;
 
             public Vector3 BaseScale;
+            public Vector3 StartPos;
             public float StartYaw;
             public float CurrentYaw;
             public float GroundBaseY;
+            public bool KinematicLifted;
+            public bool SyncToPlayingAudio;
 
             public TsundereActStyle Style;
             public TsundereFaceExpr Face;
@@ -169,6 +172,14 @@ namespace TsundereSlime
                 if (tr == null) return;
 
                 float clampedDuration = duration > 0.05f ? Mathf.Clamp(duration, 0.2f, 35f) : DefaultDurationFor(style);
+                bool autoExtendedForAudio = false;
+                if (IsDedicatedTheaterAct(style) && !TsundereShowcase.IsActive &&
+                    Mathf.Abs(duration - 5.8f) < 0.04f && TsundereAudioPlayer.IsPlayingOn(rootGo))
+                {
+                    clampedDuration = 12.8f;
+                    autoExtendedForAudio = true;
+                }
+
                 TsundereFaceExpr resolvedFace = face != TsundereFaceExpr.Auto ? face : DefaultFaceFor(style);
                 TsundereEmoteKind resolvedEmote = emote != TsundereEmoteKind.None ? emote : DefaultEmoteFor(style);
                 Vector3 canonicalBaseScale = ResolveCanonicalBaseScale(rootGo);
@@ -180,7 +191,14 @@ namespace TsundereSlime
                     session.BaseScale = canonicalBaseScale;
                     tr.localScale = canonicalBaseScale;
                     tr.rotation = Quaternion.Euler(0f, session.CurrentYaw, 0f);
+                    if (session.KinematicLifted)
+                    {
+                        Vector3 p = tr.position;
+                        tr.position = new Vector3(p.x, Mathf.Max(session.GroundBaseY, session.StartPos.y), p.z);
+                        session.KinematicLifted = false;
+                    }
                     SafeCurlBias(rootGo, 0f, 0f, 0f, 0f);
+                    try { TsundereAbsurdTheater.ClearOn(rootGo); } catch { }
                     if (session.HasEmote)
                     {
                         try { TsundereEmoteProps.ClearOn(tr); } catch { }
@@ -209,9 +227,12 @@ namespace TsundereSlime
                     session.RubberBone = rootGo.GetComponentInChildren<RubberBoneEffectShader>(true);
 
                 float yawNow = tr.eulerAngles.y;
+                session.StartPos = tr.position;
                 session.StartYaw = yawNow;
                 session.CurrentYaw = yawNow;
                 session.GroundBaseY = SampleGroundY(tr.position, session.BaseScale.x);
+                session.KinematicLifted = false;
+                session.SyncToPlayingAudio = autoExtendedForAudio;
 
                 session.Style = style;
                 session.Face = resolvedFace;
@@ -257,6 +278,13 @@ namespace TsundereSlime
                     session.HasEmote = false;
                 }
 
+                // Launch synchronized 3D prop theater skit when applicable
+                if (TsundereAbsurdTheater.IsTheaterStyle(style))
+                {
+                    try { TsundereAbsurdTheater.StartForAct(rootGo, style, clampedDuration); }
+                    catch (Exception e) { ForgeLog.WarnOnce("tsun.choreo.theater", "TsundereChoreography StartForAct: " + e.Message); }
+                }
+
                 // Initial tactile jelly kick for expressive snappy onset
                 TriggerOnsetImpulse(session);
             }
@@ -298,15 +326,38 @@ namespace TsundereSlime
 
         public static void Stop(GameObject slimeGo)
         {
-            if (slimeGo == null || Active.Count == 0) return;
+            if (slimeGo == null) return;
 
             GameObject rootGo = ResolveActorRoot(slimeGo);
             IntPtr key = rootGo != null ? rootGo.Pointer : slimeGo.Pointer;
-            StopByKey(key, forceClearEmotes: true);
+            if (Active.Count > 0)
+            {
+                StopByKey(key, forceClearEmotes: true);
+            }
+            try { TsundereAbsurdTheater.ClearOn(rootGo != null ? rootGo : slimeGo); } catch { }
+        }
+
+        public static void ClearOn(Transform slimeRoot)
+        {
+            if (slimeRoot == null) return;
+            Stop(slimeRoot.gameObject);
+        }
+
+        public static void ClearOn(GameObject slimeGo)
+        {
+            if (slimeGo == null) return;
+            Stop(slimeGo);
+        }
+
+        public static void Update()
+        {
+            Tick();
         }
 
         public static void ClearAll()
         {
+            try { TsundereAbsurdTheater.ClearAll(); } catch { }
+
             if (Active.Count == 0) return;
 
             ScratchKeys.Clear();
@@ -326,6 +377,9 @@ namespace TsundereSlime
 
         public static void Tick()
         {
+            try { TsundereAbsurdTheater.Tick(); }
+            catch (Exception e) { ForgeLog.WarnOnce("tsun.choreo.theater.tick", "TsundereAbsurdTheater.Tick: " + e.Message); }
+
             if (Active.Count == 0) return;
 
             float rawDt = Time.deltaTime;
@@ -360,6 +414,12 @@ namespace TsundereSlime
                     }
 
                     s.Elapsed += dt;
+
+                    if (s.SyncToPlayingAudio && s.Elapsed >= 5.8f && !TsundereAudioPlayer.IsPlayingOn(s.Go))
+                    {
+                        s.SyncToPlayingAudio = false;
+                        s.Duration = Mathf.Min(s.Duration, s.Elapsed + 0.35f);
+                    }
 
                     // Keep face override locked against SR2 auto-blinks during active expressions
                     if (s.Face != TsundereFaceExpr.Auto && s.Elapsed >= s.NextFaceSyncAt)
@@ -494,6 +554,90 @@ namespace TsundereSlime
 
                 case TsundereActStyle.CameraIdolPose:
                     StepCameraIdolPose(s, dt, env);
+                    break;
+
+                case TsundereActStyle.AirplaneCrash:
+                    StepAirplaneCrash(s, dt, env);
+                    break;
+
+                case TsundereActStyle.ScooterDrift:
+                    StepScooterDrift(s, dt, env);
+                    break;
+
+                case TsundereActStyle.TankProbitie:
+                    StepTankProbitie(s, dt, env);
+                    break;
+
+                case TsundereActStyle.CaptainHelm:
+                    StepCaptainHelm(s, dt, env);
+                    break;
+
+                case TsundereActStyle.GiantBonkHammer:
+                    StepGiantBonkHammer(s, dt, env);
+                    break;
+
+                case TsundereActStyle.UfoAbduction:
+                    StepUfoAbduction(s, dt, env);
+                    break;
+
+                case TsundereActStyle.AlarmClockKick:
+                    StepAlarmClockKick(s, dt, env);
+                    break;
+
+                case TsundereActStyle.MetalPipeDrop:
+                    StepMetalPipeDrop(s, dt, env);
+                    break;
+
+                case TsundereActStyle.ZaWarudoStop:
+                    StepZaWarudoStop(s, dt, env);
+                    break;
+
+                case TsundereActStyle.TitanLightning:
+                    StepTitanLightning(s, dt, env);
+                    break;
+
+                case TsundereActStyle.NuclearButton:
+                    StepNuclearButton(s, dt, env);
+                    break;
+
+                case TsundereActStyle.EmergencySiren:
+                    StepEmergencySiren(s, dt, env);
+                    break;
+
+                case TsundereActStyle.YippeeParty:
+                    StepYippeeParty(s, dt, env);
+                    break;
+
+                case TsundereActStyle.FairyWingsFly:
+                    StepFairyWingsFly(s, dt, env);
+                    break;
+
+                case TsundereActStyle.BabyPacifier:
+                    StepBabyPacifier(s, dt, env);
+                    break;
+
+                case TsundereActStyle.BoomboxSquat:
+                    StepBoomboxSquat(s, dt, env);
+                    break;
+
+                case TsundereActStyle.RaincloudStorm:
+                    StepRaincloudStorm(s, dt, env);
+                    break;
+
+                case TsundereActStyle.RoyalCrownOjou:
+                    StepRoyalCrownOjou(s, dt, env);
+                    break;
+
+                case TsundereActStyle.HelicopterSpin:
+                    StepHelicopterSpin(s, dt, env);
+                    break;
+
+                case TsundereActStyle.AnvilCrush:
+                    StepAnvilCrush(s, dt, env);
+                    break;
+
+                case TsundereActStyle.RadarHoloScan:
+                    StepRadarHoloScan(s, dt, env);
                     break;
 
                 case TsundereActStyle.None:
@@ -1674,6 +1818,1153 @@ namespace TsundereSlime
             }
         }
 
+        // ------------------------------------------------------------------ v4.1.0 Absurd 3D Prop Theater Acts (25..31)
+
+        private static void StepAirplaneCrash(ActSession s, float dt, float env)
+        {
+            float t = s.Elapsed;
+            float dur = Mathf.Max(0.6f, s.Duration);
+            float u = Mathf.Clamp01(t / dur);
+            const float crashU = 0.56f;
+
+            // Phase 1 (0..56%): Anxiously tracking the sputtering diving airliner overhead!
+            if (u < crashU)
+            {
+                TransitionSessionFace(s, TsundereFaceExpr.Shock);
+                float p = u / crashU;
+                float jitter = Mathf.Sin(t * 9.5f * Mathf.PI * 2f);
+                float sy = 1f + (0.08f + 0.05f * jitter) * env;
+                float sxz = InvSqrtScale(sy);
+                ApplyScale(s, sxz, sy, sxz);
+
+                float trackYaw = YawTowardPlayerOrCurrent(s) + Mathf.Lerp(52f, 22f, p);
+                s.CurrentYaw = Mathf.LerpAngle(s.CurrentYaw, trackYaw, Mathf.Clamp01(dt * 10f));
+                float lookUpPitch = Mathf.Lerp(-24f, -12f, p) * env;
+                ApplyPoseRotation(s, lookUpPitch, s.CurrentYaw, jitter * 6f * env);
+                SafeCurlBias(s.Go, 0.06f * env, 10f * env, -5f * env, 0.22f);
+                return;
+            }
+
+            // Phase 2 (56..70%): NOSE-FIRST CRASH IMPACT! Blast squash flatten + wild curl ruffle + Cry/Shock!
+            if (u < 0.70f)
+            {
+                if (!s.StageFlagA)
+                {
+                    s.StageFlagA = true;
+                    TransitionSessionFace(s, TsundereFaceExpr.Cry);
+                    SafeCurlRuffle(s.Go, 1.35f, 1.30f);
+                    Wobble(s, new Vector3(-2.95f, -3.75f, -2.10f));
+
+                    if (CanMovePhysics(s) && IsGrounded(s))
+                    {
+                        Vector3 awayLeft = -RightFromYaw(YawTowardPlayerOrCurrent(s));
+                        s.Rb.AddForce(awayLeft * 1.85f + Vector3.up * 1.95f, ForceMode.VelocityChange);
+                    }
+                }
+
+                float blastLocal = (u - crashU) / 0.14f;
+                float squashRecovery = SmoothStep01(blastLocal);
+                float sy = Mathf.Lerp(0.52f, 0.94f, squashRecovery);
+                float sxz = InvSqrtScale(sy);
+                ApplyScale(s, sxz, sy, sxz);
+
+                float shake = Mathf.Sin(t * 28f * Mathf.PI * 2f) * (1f - squashRecovery);
+                ApplyPoseRotation(s, 10f * (1f - squashRecovery), s.CurrentYaw, -18f * (1f - squashRecovery) + shake * 12f);
+                return;
+            }
+
+            // Phase 3 (70..100%): Fuming tantrum glaring at the smoking airplane wreck beside her!
+            if (!s.StageFlagB)
+            {
+                s.StageFlagB = true;
+                TransitionSessionFace(s, TsundereFaceExpr.Angry);
+                try
+                {
+                    TsundereEmoteProps.Show(s.Transform, TsundereEmoteKind.AngerVein, Mathf.Max(0.8f, dur - t), Mathf.Max(0.5f, s.BaseScale.x));
+                    s.HasEmote = true;
+                }
+                catch { }
+            }
+
+            float fume = Mathf.Sin(t * 14.5f * Mathf.PI * 2f);
+            float fumeSy = 1f + 0.11f * fume * env;
+            float fumeSxz = InvSqrtScale(fumeSy);
+            ApplyScale(s, fumeSxz, fumeSy, fumeSxz);
+
+            float wreckGlareYaw = YawTowardPlayerOrCurrent(s) + 58f;
+            s.CurrentYaw = Mathf.LerpAngle(s.CurrentYaw, wreckGlareYaw, Mathf.Clamp01(dt * 12f));
+            ApplyPoseRotation(s, 6f * env, s.CurrentYaw, fume * 10f * env);
+            SafeCurlBias(s.Go, 0.05f * env, 9f * env, -3f * env, 0.22f);
+
+            if (t >= s.NextHopAt)
+            {
+                s.NextHopAt = t + 0.36f;
+                Wobble(s, new Vector3(1.6f, 2.0f, 0.6f));
+                if (CanMovePhysics(s) && IsGrounded(s))
+                {
+                    s.Rb.AddForce(Vector3.up * 1.95f, ForceMode.VelocityChange);
+                }
+            }
+        }
+
+        private static void StepScooterDrift(ActSession s, float dt, float env)
+        {
+            float t = s.Elapsed;
+            float dur = Mathf.Max(0.6f, s.Duration);
+            float u = Mathf.Clamp01(t / dur);
+            float sc = Mathf.Max(0.5f, s.BaseScale.x);
+
+            if (u < 0.76f)
+            {
+                // Mounted +0.24m high on prop_scooter deck leaning 25 deg into circular drift laps!
+                TransitionSessionFace(s, u < 0.32f ? TsundereFaceExpr.Smug : TsundereFaceExpr.Elated);
+                SafeCurlBias(s.Go, 0.08f * env, 16f * env, -10f * env, 0.22f);
+
+                float roadBump = Mathf.Sin(t * 11.5f * Mathf.PI * 2f);
+                float sy = 1f + (-0.10f + 0.05f * roadBump) * env;
+                float sxz = InvSqrtScale(sy);
+                ApplyScale(s, sxz, sy, sxz);
+
+                s.CurrentYaw = Mathf.Repeat(s.CurrentYaw + 310f * dt, 360f);
+                ApplyPoseRotation(s, 5f * env, s.CurrentYaw, -25f * env);
+
+                float rideLift = 0.24f * sc * SmoothStep01(Mathf.Min(1f, u / 0.10f));
+
+                if (CanMovePhysics(s))
+                {
+                    float groundY = SampleGroundYFallback(s.Transform.position, sc, s.GroundBaseY);
+                    s.GroundBaseY = groundY;
+                    float currentAlt = s.Transform.position.y - groundY;
+
+                    if (currentAlt < 0.80f * sc)
+                    {
+                        float rad = s.CurrentYaw * Mathf.Deg2Rad;
+                        Vector3 fwd = new Vector3(Mathf.Sin(rad), 0f, Mathf.Cos(rad));
+                        Vector3 toOrigin = s.StartPos - s.Transform.position;
+                        toOrigin.y = 0f;
+                        Vector3 tether = toOrigin.sqrMagnitude > 2.25f ? toOrigin.normalized * 1.4f : Vector3.zero;
+                        Vector3 curV = s.Rb.linearVelocity;
+                        Vector3 targetHoriz = (fwd * 3.05f + tether) * Mathf.Max(0.75f, sc * 0.8f);
+
+                        float altError = rideLift - currentAlt;
+                        float desiredVy = Mathf.Clamp(altError * 11.0f, -2.5f, 3.8f);
+                        float gravComp = -Physics.gravity.y * dt;
+                        float newVy = Mathf.MoveTowards(curV.y + gravComp, desiredVy, 26.0f * dt);
+
+                        s.Rb.linearVelocity = new Vector3(
+                            Mathf.Lerp(curV.x, targetHoriz.x, Mathf.Clamp01(dt * 10f)),
+                            newVy,
+                            Mathf.Lerp(curV.z, targetHoriz.z, Mathf.Clamp01(dt * 10f)));
+                        s.Rb.angularVelocity = Vector3.zero;
+                    }
+                }
+                else if (s.Rb == null || s.Rb.isKinematic)
+                {
+                    s.KinematicLifted = true;
+                    Vector3 p = s.Transform.position;
+                    float baseY = Mathf.Max(s.GroundBaseY, s.StartPos.y);
+                    s.Transform.position = new Vector3(p.x, baseY + rideLift, p.z);
+                }
+                return;
+            }
+
+            // Comedic wipeout spin!
+            if (!s.StageFlagA)
+            {
+                s.StageFlagA = true;
+                TransitionSessionFace(s, TsundereFaceExpr.Shock);
+                SafeCurlRuffle(s.Go, 0.95f, 1.15f);
+                Wobble(s, new Vector3(3.1f, 2.8f, 1.5f));
+
+                if (s.KinematicLifted)
+                {
+                    Vector3 p = s.Transform.position;
+                    s.Transform.position = new Vector3(p.x, Mathf.Max(s.GroundBaseY, s.StartPos.y), p.z);
+                    s.KinematicLifted = false;
+                }
+
+                if (CanMovePhysics(s))
+                {
+                    float groundY = SampleGroundYFallback(s.Transform.position, sc, s.GroundBaseY);
+                    s.GroundBaseY = groundY;
+                    if (s.Transform.position.y - groundY < 0.55f * sc)
+                    {
+                        s.Rb.AddForce(Vector3.up * 2.45f, ForceMode.VelocityChange);
+                    }
+                }
+            }
+
+            if (u > 0.88f)
+                TransitionSessionFace(s, TsundereFaceExpr.Angry);
+
+            s.CurrentYaw = Mathf.Repeat(s.CurrentYaw + 980f * dt, 360f);
+            float dizzy = Mathf.Sin(t * 16f * Mathf.PI * 2f);
+            float wSy = 1f + 0.12f * dizzy * env;
+            float wSxz = InvSqrtScale(wSy);
+            ApplyScale(s, wSxz, wSy, wSxz);
+            ApplyPoseRotation(s, 8f * env, s.CurrentYaw, dizzy * 18f * env);
+        }
+
+        private static void StepTankProbitie(ActSession s, float dt, float env)
+        {
+            float t = s.Elapsed;
+            float dur = Mathf.Max(0.6f, s.Duration);
+            float u = Mathf.Clamp01(t / dur);
+
+            SteerYawTowardPlayer(s, dt, 9.5f);
+
+            if (CanMovePhysics(s) && IsGrounded(s))
+            {
+                Vector3 v = s.Rb.linearVelocity;
+                float damp = Mathf.Exp(-12f * dt);
+                s.Rb.linearVelocity = new Vector3(v.x * damp, v.y, v.z * damp);
+                s.Rb.angularVelocity = Vector3.zero;
+            }
+
+            // Phase 1 (0..44%): Tank turret slewing & serious commander target lock
+            if (u < 0.44f)
+            {
+                TransitionSessionFace(s, TsundereFaceExpr.Angry);
+                float rumble = Mathf.Sin(t * 28f * Mathf.PI * 2f);
+                float sy = 1f + (0.09f + 0.02f * rumble) * env;
+                float sxz = InvSqrtScale(sy);
+                ApplyScale(s, sxz, sy, sxz);
+                ApplyPoseRotation(s, -5f * env, s.CurrentYaw, rumble * 2.5f * env);
+                SafeCurlBias(s.Go, 0.06f * env, 11f * env, -3f * env, 0.22f);
+                return;
+            }
+
+            // Phase 2 (44..64%): *PROBITIE!* Cannon blast recoil!
+            if (!s.StageFlagA)
+            {
+                s.StageFlagA = true;
+                TransitionSessionFace(s, TsundereFaceExpr.Shock);
+                Wobble(s, new Vector3(0f, 3.0f, -2.95f));
+                SafeCurlBounce(s.Go, 1.20f, 0.88f);
+            }
+
+            if (u < 0.64f)
+            {
+                float recU = (u - 0.44f) / 0.20f;
+                float kick = Mathf.Exp(-recU * 4.5f);
+                float rSy = 1f + (-0.11f * kick + 0.06f * (1f - kick)) * env;
+                float rSxz = InvSqrtScale(rSy);
+                ApplyScale(s, rSxz, rSy, rSxz);
+                ApplyPoseRotation(s, -16f * kick * env, s.CurrentYaw, 0f);
+                return;
+            }
+
+            // Phase 3 (64..100%): Cocky Smug commander swagger inside the hatch!
+            TransitionSessionFace(s, TsundereFaceExpr.Smug);
+            float swagger = Mathf.Sin(t * 2.1f * Mathf.PI * 2f);
+            float swSy = 1f + 0.07f * env;
+            float swSxz = InvSqrtScale(swSy);
+            ApplyScale(s, swSxz, swSy, swSxz);
+            ApplyPoseRotation(s, -10.5f * env, s.CurrentYaw + swagger * 12f * env, -swagger * 16f * env);
+            SafeCurlBias(s.Go, 0.08f * env, 14f * env, -5f * env, 0.22f);
+        }
+
+        private static void StepCaptainHelm(ActSession s, float dt, float env)
+        {
+            float t = s.Elapsed;
+            float dur = Mathf.Max(0.6f, s.Duration);
+            float u = Mathf.Clamp01(t / dur);
+
+            TransitionSessionFace(s, u < 0.45f ? TsundereFaceExpr.Smug : TsundereFaceExpr.Elated);
+            SteerYawTowardPlayer(s, dt, 9f);
+
+            // Rock vigorously side-to-side in lockstep with prop_ship_helm's +-540 deg steering spin!
+            float steerWave = Mathf.Sin(t * 1.35f * Mathf.PI * 2f);
+            float shantyBounce = Mathf.Abs(Mathf.Sin(t * 2.7f * Mathf.PI));
+
+            float sy = 1f + (0.14f * shantyBounce - 0.06f) * env;
+            float sxz = InvSqrtScale(sy);
+            ApplyScale(s, sxz, sy, sxz);
+
+            float roll = -steerWave * 24f * env;
+            float pitch = (-7f * shantyBounce + 3f) * env;
+            ApplyPoseRotation(s, pitch, s.CurrentYaw + steerWave * 14f * env, roll);
+            SafeCurlBias(s.Go, (0.07f + 0.05f * shantyBounce) * env, 16f * env, -5f * env, 0.22f);
+
+            if (t >= s.NextHopAt)
+            {
+                s.NextHopAt = t + 0.46f;
+                s.SideSign = -s.SideSign;
+                Wobble(s, new Vector3(s.SideSign * 2.2f, 1.9f, 0.4f));
+                SafeCurlBounce(s.Go, 0.65f, 0.55f);
+
+                if (CanMovePhysics(s) && IsGrounded(s))
+                {
+                    Vector3 right = RightFromYaw(s.CurrentYaw);
+                    s.Rb.AddForce(Vector3.up * 1.85f + right * (s.SideSign * 0.65f), ForceMode.VelocityChange);
+                }
+            }
+        }
+
+        private static void StepGiantBonkHammer(ActSession s, float dt, float env)
+        {
+            float t = s.Elapsed;
+            float dur = Mathf.Max(0.6f, s.Duration);
+            float u = Mathf.Clamp01(t / dur);
+
+            SteerYawTowardPlayer(s, dt, 10f);
+
+            // Phase 1 (0..34%): Giant Piko-Piko hammer cocking back -75 deg -> startled look up!
+            if (u < 0.34f)
+            {
+                TransitionSessionFace(s, TsundereFaceExpr.Shock);
+                float windup = SmoothStep01(u / 0.34f);
+                float sy = Mathf.Lerp(1f, 1.13f, windup * env);
+                float sxz = InvSqrtScale(sy);
+                ApplyScale(s, sxz, sy, sxz);
+                ApplyPoseRotation(s, -16f * windup * env, s.CurrentYaw, 0f);
+
+                if (CanMovePhysics(s) && IsGrounded(s))
+                {
+                    Vector3 v = s.Rb.linearVelocity;
+                    float damp = Mathf.Exp(-10f * dt);
+                    s.Rb.linearVelocity = new Vector3(v.x * damp, v.y, v.z * damp);
+                }
+                return;
+            }
+
+            // Phase 2 (34..78%): *BONK!* Squashed into a comic jelly pancake (y = 0.36x, xz = 1.54x) with orbiting 3D stars!
+            if (u < 0.78f)
+            {
+                if (!s.StageFlagA)
+                {
+                    s.StageFlagA = true;
+                    TransitionSessionFace(s, TsundereFaceExpr.Cry);
+                    Wobble(s, new Vector3(0f, -4.5f, 0f));
+
+                    if (CanMovePhysics(s))
+                    {
+                        Vector3 v = s.Rb.linearVelocity;
+                        s.Rb.linearVelocity = new Vector3(v.x * 0.15f, Mathf.Min(0f, v.y), v.z * 0.15f);
+                        s.Rb.angularVelocity = Vector3.zero;
+                    }
+                }
+
+                float dizzySway = Mathf.Sin(t * 3.8f * Mathf.PI * 2f);
+                float jellyRipple = Mathf.Exp(-((u - 0.34f) / 0.44f) * 5.0f) * Mathf.Sin((u - 0.34f) * 45f) * 0.04f;
+
+                float pancakeY = 0.36f + jellyRipple;
+                float pancakeXZ = 1.54f - jellyRipple * 1.1f;
+                ApplyScaleWide(s, pancakeXZ, pancakeY, pancakeXZ);
+                ApplyPoseRotation(s, 3f, s.CurrentYaw + dizzySway * 8f, dizzySway * 5f);
+                SafeCurlBias(s.Go, -0.11f, 21f, 6f, 0.22f);
+                return;
+            }
+
+            // Phase 3 (78..100%): Elastic accordion *BOING!* spring-back to full canonical scale!
+            if (!s.StageFlagB)
+            {
+                s.StageFlagB = true;
+                TransitionSessionFace(s, TsundereFaceExpr.Angry);
+                Wobble(s, new Vector3(0f, 3.65f, 0.4f));
+                SafeCurlBounce(s.Go, 1.28f, 0.88f);
+
+                if (CanMovePhysics(s) && IsGrounded(s))
+                {
+                    s.Rb.AddForce(Vector3.up * 2.25f, ForceMode.VelocityChange);
+                }
+            }
+
+            float boingU = (u - 0.78f) / 0.22f;
+            float spring = Mathf.Exp(-boingU * 4.2f) * Mathf.Cos(boingU * Mathf.PI * 2.5f);
+            float rebSy = 1f + 0.24f * spring * env;
+            float rebSxz = InvSqrtScale(rebSy);
+            ApplyScale(s, rebSxz, rebSy, rebSxz);
+            ApplyPoseRotation(s, -6f * env, s.CurrentYaw, 0f);
+            SafeCurlBias(s.Go, 0.05f * env, 8f * env, -3f * env, 0.20f);
+        }
+
+        private static void StepUfoAbduction(ActSession s, float dt, float env)
+        {
+            float t = s.Elapsed;
+            float dur = Mathf.Max(0.8f, s.Duration);
+            float u = Mathf.Clamp01(t / dur);
+            float sc = Mathf.Max(0.5f, s.BaseScale.x);
+
+            // Mystical altitude curve: 0 -> +1.20m levitation -> smooth gentle touch-down onto GroundBaseY!
+            float liftFactor;
+            if (u < 0.10f)
+            {
+                liftFactor = 0f;
+                TransitionSessionFace(s, TsundereFaceExpr.Shock);
+            }
+            else if (u < 0.32f)
+            {
+                liftFactor = SmoothStep01((u - 0.10f) / 0.22f);
+                TransitionSessionFace(s, TsundereFaceExpr.Shock);
+            }
+            else if (u < 0.74f)
+            {
+                liftFactor = 1f;
+                TransitionSessionFace(s, TsundereFaceExpr.Smug);
+            }
+            else if (u < 0.96f)
+            {
+                liftFactor = 1f - SmoothStep01((u - 0.74f) / 0.22f);
+                TransitionSessionFace(s, TsundereFaceExpr.Blush);
+            }
+            else
+            {
+                liftFactor = 0f;
+            }
+
+            float hoverRipple = Mathf.Sin(t * 1.6f * Mathf.PI * 2f) * 0.06f * liftFactor;
+            float targetAltitude = (1.20f * liftFactor + hoverRipple) * sc;
+
+            float zeroGSwell = Mathf.Sin(t * 1.4f * Mathf.PI * 2f);
+            float sy = 1f + (0.07f * liftFactor + 0.04f * zeroGSwell) * env;
+            float sxz = InvSqrtScale(sy);
+            ApplyScale(s, sxz, sy, sxz);
+
+            s.CurrentYaw = Mathf.Repeat(s.CurrentYaw + 110f * dt, 360f);
+            float tiltPitch = (-11f * liftFactor + Mathf.Sin(t * 1.8f) * 7f * liftFactor) * env;
+            float tiltRoll = Mathf.Cos(t * 1.5f) * 12f * liftFactor * env;
+            ApplyPoseRotation(s, tiltPitch, s.CurrentYaw, tiltRoll);
+            SafeCurlBias(s.Go, 0.14f * liftFactor * env, 21f * liftFactor * env, -6f * liftFactor * env, 0.25f);
+
+            if (CanMovePhysics(s))
+            {
+                float groundY = SampleGroundYFallback(s.Transform.position, sc, s.GroundBaseY);
+                s.GroundBaseY = groundY;
+                float currentAlt = s.Transform.position.y - groundY;
+
+                float altError = targetAltitude - currentAlt;
+                float desiredVy = Mathf.Clamp(altError * 6.0f, -3.2f, 4.2f);
+
+                Vector3 v = s.Rb.linearVelocity;
+                float gravComp = -Physics.gravity.y * dt;
+                float newVy = Mathf.MoveTowards(v.y + gravComp, desiredVy, 22.0f * dt);
+                float horizDamp = Mathf.Exp(-7.5f * dt);
+
+                s.Rb.linearVelocity = new Vector3(v.x * horizDamp, newVy, v.z * horizDamp);
+                s.Rb.angularVelocity = Vector3.zero;
+            }
+            else if (s.Rb == null || s.Rb.isKinematic)
+            {
+                s.KinematicLifted = true;
+                Vector3 p = s.Transform.position;
+                float baseY = Mathf.Max(s.GroundBaseY, s.StartPos.y);
+                s.Transform.position = new Vector3(p.x, baseY + targetAltitude, p.z);
+            }
+        }
+
+        private static void StepAlarmClockKick(ActSession s, float dt, float env)
+        {
+            float t = s.Elapsed;
+            float dur = Mathf.Max(0.6f, s.Duration);
+            float u = Mathf.Clamp01(t / dur);
+
+            // Phase 1 (0..52%): Furious 35 Hz shiver glaring at the ringing twin-bell alarm clock!
+            if (u < 0.52f)
+            {
+                TransitionSessionFace(s, TsundereFaceExpr.Angry);
+                float ring = Mathf.Sin(t * 35f * Mathf.PI * 2f);
+                ApplyScale(s, 1f + 0.075f * ring * env, 1f - 0.065f * ring * env, 1f - 0.055f * ring * env);
+
+                float clockYaw = YawTowardPlayerOrCurrent(s) + 20f;
+                s.CurrentYaw = Mathf.LerpAngle(s.CurrentYaw, clockYaw, Mathf.Clamp01(dt * 14f));
+                ApplyPoseRotation(s, 8f * env, s.CurrentYaw, ring * 11f * env);
+                SafeCurlBias(s.Go, 0.04f * env, 9f * env, 4f * env, 0.20f);
+
+                if (t >= s.NextWobbleAt)
+                {
+                    s.NextWobbleAt = t + 0.12f;
+                    Wobble(s, new Vector3(ring * 2.2f, 1.8f, 0.7f));
+                }
+                return;
+            }
+
+            // Phase 2 (52..70%): Lunge & snappy 360-degree roundhouse punt!
+            if (!s.StageFlagA)
+            {
+                s.StageFlagA = true;
+                Wobble(s, new Vector3(2.95f, 2.75f, 2.25f));
+                SafeCurlBounce(s.Go, 1.22f, 0.92f);
+
+                if (CanMovePhysics(s) && IsGrounded(s))
+                {
+                    Vector3 fwd = DirTowardPlayer(s.Transform.position, s.Transform);
+                    s.Rb.AddForce(fwd * 1.45f + Vector3.up * 2.45f, ForceMode.VelocityChange);
+                }
+            }
+
+            if (u < 0.70f)
+            {
+                float kickNorm = SmoothStep01((u - 0.52f) / 0.18f);
+                float spinYaw = YawTowardPlayerOrCurrent(s) + 20f + kickNorm * 360f;
+                s.CurrentYaw = spinYaw;
+
+                float kickStretch = Mathf.Sin(kickNorm * Mathf.PI);
+                ApplyScale(s, 1f - 0.08f * kickStretch * env, 1f + 0.16f * kickStretch * env, 1f + 0.10f * kickStretch * env);
+                ApplyPoseRotation(s, -15f * kickStretch * env, spinYaw, 24f * kickStretch * env);
+                SafeCurlBias(s.Go, 0.10f * env, 18f * env, -6f * env, 0.22f);
+                return;
+            }
+
+            // Phase 3 (70..100%): Satisfied Smug huff watching the punted clock sail over the horizon!
+            TransitionSessionFace(s, TsundereFaceExpr.Smug);
+            SteerYawTowardPlayer(s, dt, 10f);
+            float huffSy = 1f + 0.075f * env;
+            float huffSxz = InvSqrtScale(huffSy);
+            ApplyScale(s, huffSxz, huffSy, huffSxz);
+            ApplyPoseRotation(s, -10.5f * env, s.CurrentYaw, 7f * env);
+            SafeCurlBias(s.Go, 0.07f * env, 11f * env, -4f * env, 0.22f);
+        }
+
+        private static void StepMetalPipeDrop(ActSession s, float dt, float env)
+        {
+            float t = s.Elapsed;
+            float dur = Mathf.Max(0.6f, s.Duration);
+            float u = Mathf.Clamp01(t / dur);
+
+            // Phase 1 (0..22%): Calmly peering up as the falling galvanized pipe whistles down
+            if (u < 0.22f)
+            {
+                SteerYawTowardPlayer(s, dt, 8f);
+                ApplyScale(s, 0.98f, 1.04f, 0.98f);
+                ApplyPoseRotation(s, -12f * env, s.CurrentYaw, 0f);
+                return;
+            }
+
+            // Phase 2 (22..68%): *CLANG!!* Startled jump-scare squash + 18 Hz metallic ring flinch!
+            if (!s.StageFlagA)
+            {
+                s.StageFlagA = true;
+                TransitionSessionFace(s, TsundereFaceExpr.Shock);
+                SafeCurlRuffle(s.Go, 0.95f, 1.25f);
+                Wobble(s, new Vector3(-2.8f, -3.2f, 0.9f));
+
+                if (CanMovePhysics(s) && IsGrounded(s))
+                {
+                    Vector3 dodgeLeft = -RightFromYaw(s.CurrentYaw);
+                    s.Rb.AddForce(dodgeLeft * 0.95f + Vector3.up * 2.15f, ForceMode.VelocityChange);
+                }
+            }
+
+            if (u < 0.68f)
+            {
+                float cNorm = (u - 0.22f) / 0.46f;
+                float damp = Mathf.Exp(-cNorm * 3.6f);
+                float ring = Mathf.Sin(t * 18f * Mathf.PI * 2f) * damp;
+                float sy = 1f + (-0.34f * damp + 0.14f * ring) * env;
+                float sxz = InvSqrtScale(sy);
+                ApplyScaleWide(s, sxz, sy, sxz);
+
+                ApplyPoseRotation(s, 7f * damp * env, s.CurrentYaw, (-22f * damp + ring * 14f) * env);
+                SafeCurlBias(s.Go, 0.10f * damp * env, 22f * damp * env, 5f * env, 0.22f);
+                return;
+            }
+
+            // Phase 3 (68..100%): Indignant Angry glare at the clattering metal pipe!
+            TransitionSessionFace(s, TsundereFaceExpr.Angry);
+            float pipeYaw = YawTowardPlayerOrCurrent(s) + 28f;
+            s.CurrentYaw = Mathf.LerpAngle(s.CurrentYaw, pipeYaw, Mathf.Clamp01(dt * 12f));
+            float huff = Mathf.Sin(t * 7f * Mathf.PI * 2f);
+            float aSy = 1f + 0.07f * huff * env;
+            float aSxz = InvSqrtScale(aSy);
+            ApplyScale(s, aSxz, aSy, aSxz);
+            ApplyPoseRotation(s, 6f * env, s.CurrentYaw, huff * 8f * env);
+        }
+
+        private static void StepZaWarudoStop(ActSession s, float dt, float env)
+        {
+            float t = s.Elapsed;
+            float dur = Mathf.Max(0.8f, s.Duration);
+            float u = Mathf.Clamp01(t / dur);
+            float sc = Mathf.Max(0.5f, s.BaseScale.x);
+
+            // Altitude curve: leap to +0.75m (0..18%), FREEZE IN TIME mid-air (18..78%), resume & land (78..100%)!
+            float liftFactor;
+            if (u < 0.18f)
+            {
+                liftFactor = SmoothStep01(u / 0.18f);
+                TransitionSessionFace(s, TsundereFaceExpr.Angry);
+                SteerYawTowardPlayer(s, dt, 14f);
+                float leapSy = 1f + 0.16f * liftFactor * env;
+                float leapSxz = InvSqrtScale(leapSy);
+                ApplyScale(s, leapSxz, leapSy, leapSxz);
+                ApplyPoseRotation(s, -16f * liftFactor * env, s.CurrentYaw, 18f * liftFactor * env);
+            }
+            else if (u < 0.78f)
+            {
+                liftFactor = 1f;
+                if (!s.StageFlagA)
+                {
+                    s.StageFlagA = true;
+                    TransitionSessionFace(s, TsundereFaceExpr.Smug);
+                    Wobble(s, new Vector3(1.8f, 2.2f, -1.0f));
+                }
+                // Crisp DIO time-stop pose held completely motionless mid-air!
+                ApplyScale(s, 0.96f, 1.09f, 0.96f);
+                ApplyPoseRotation(s, -14f, s.CurrentYaw, 18f);
+                SafeCurlBias(s.Go, 0.11f, 19f, -7f, 0.25f);
+            }
+            else
+            {
+                liftFactor = 1f - SmoothStep01((u - 0.78f) / 0.22f);
+                if (!s.StageFlagB)
+                {
+                    s.StageFlagB = true;
+                    TransitionSessionFace(s, TsundereFaceExpr.Elated);
+                    SafeCurlBounce(s.Go, 0.95f, 0.85f);
+                    Wobble(s, new Vector3(0f, 2.4f, 1.1f));
+                }
+                s.CurrentYaw = Mathf.Repeat(s.CurrentYaw + 320f * dt, 360f);
+                float landSy = 1f + 0.08f * Mathf.Sin(t * 9f) * env;
+                float landSxz = InvSqrtScale(landSy);
+                ApplyScale(s, landSxz, landSy, landSxz);
+                ApplyPoseRotation(s, -8f * liftFactor * env, s.CurrentYaw, 0f);
+            }
+
+            float targetAltitude = 0.75f * liftFactor * sc;
+            if (CanMovePhysics(s))
+            {
+                float groundY = SampleGroundYFallback(s.Transform.position, sc, s.GroundBaseY);
+                s.GroundBaseY = groundY;
+                float currentAlt = s.Transform.position.y - groundY;
+                float altError = targetAltitude - currentAlt;
+                float desiredVy = (u >= 0.18f && u < 0.78f)
+                    ? Mathf.Clamp(altError * 14.0f, -3.5f, 4.5f)
+                    : Mathf.Clamp(altError * 8.5f, -3.5f, 4.8f);
+
+                Vector3 v = s.Rb.linearVelocity;
+                float gravComp = -Physics.gravity.y * dt;
+                float newVy = Mathf.MoveTowards(v.y + gravComp, desiredVy, 30.0f * dt);
+                float horizDamp = Mathf.Exp(-14.0f * dt);
+                s.Rb.linearVelocity = new Vector3(v.x * horizDamp, newVy, v.z * horizDamp);
+                s.Rb.angularVelocity = Vector3.zero;
+            }
+            else if (s.Rb == null || s.Rb.isKinematic)
+            {
+                s.KinematicLifted = true;
+                Vector3 p = s.Transform.position;
+                float baseY = Mathf.Max(s.GroundBaseY, s.StartPos.y);
+                s.Transform.position = new Vector3(p.x, baseY + targetAltitude, p.z);
+            }
+        }
+
+        private static void StepTitanLightning(ActSession s, float dt, float env)
+        {
+            float t = s.Elapsed;
+            float dur = Mathf.Max(0.8f, s.Duration);
+            float u = Mathf.Clamp01(t / dur);
+
+            // Swell cleanly from 1.00x -> 1.42x Titan size on lightning strike, then steam back to 1.00x!
+            float growFactor;
+            if (u < 0.22f)
+            {
+                growFactor = SmoothStep01(u / 0.22f);
+                TransitionSessionFace(s, u < 0.08f ? TsundereFaceExpr.Shock : TsundereFaceExpr.Angry);
+            }
+            else if (u < 0.86f)
+            {
+                growFactor = 1f;
+                TransitionSessionFace(s, TsundereFaceExpr.Angry);
+            }
+            else
+            {
+                growFactor = 1f - SmoothStep01((u - 0.86f) / 0.14f);
+            }
+
+            float titanMult = 1f + 0.42f * growFactor * env;
+            float roarTremor = Mathf.Sin(t * 16f * Mathf.PI * 2f) * 0.035f * growFactor;
+            float breathe = Mathf.Sin(t * 2.2f * Mathf.PI * 2f) * 0.05f;
+            float sy = titanMult * (1f + breathe + roarTremor);
+            float sxz = titanMult * (1f - 0.45f * breathe - 0.45f * roarTremor);
+            ApplyScaleWide(s, sxz, sy, sxz);
+
+            SteerYawTowardPlayer(s, dt, 6.5f);
+            float stompRoll = Mathf.Sin(t * 1.8f * Mathf.PI * 2f) * 9f * growFactor * env;
+            ApplyPoseRotation(s, -13f * growFactor * env, s.CurrentYaw, stompRoll);
+            SafeCurlBias(s.Go, 0.13f * growFactor * env, 24f * growFactor * env, -8f * growFactor * env, 0.24f);
+
+            // Heavy colossal stomp hops!
+            if (t >= s.NextHopAt && u < 0.85f)
+            {
+                s.NextHopAt = t + 0.58f;
+                Wobble(s, new Vector3(0f, 3.2f, 1.2f));
+                SafeCurlBounce(s.Go, 1.25f, 1.05f);
+                if (CanMovePhysics(s) && IsGrounded(s))
+                {
+                    Vector3 fwd = DirTowardPlayer(s.Transform.position, s.Transform);
+                    s.Rb.AddForce(fwd * 0.65f + Vector3.up * 2.35f, ForceMode.VelocityChange);
+                }
+            }
+        }
+
+        private static void StepNuclearButton(ActSession s, float dt, float env)
+        {
+            float t = s.Elapsed;
+            float dur = Mathf.Max(0.8f, s.Duration);
+            float u = Mathf.Clamp01(t / dur);
+            const float pressU = 0.38f;
+
+            SteerYawTowardPlayer(s, dt, 10f);
+
+            if (u < 0.24f)
+            {
+                // Menacing ultimatum glare hovering impatiently before the open nuclear briefcase!
+                TransitionSessionFace(s, TsundereFaceExpr.Angry);
+                float twitch = Mathf.Sin(t * 12f * Mathf.PI * 2f);
+                float sy = 1f + 0.08f * twitch * env;
+                ApplyScale(s, InvSqrtScale(sy), sy, InvSqrtScale(sy));
+                ApplyPoseRotation(s, 8f * env, s.CurrentYaw, twitch * 7f * env);
+                return;
+            }
+
+            if (u < pressU)
+            {
+                // Dramatic forward button-slam pounce!
+                if (!s.StageFlagA)
+                {
+                    s.StageFlagA = true;
+                    Wobble(s, new Vector3(0f, 2.5f, 1.8f));
+                    if (CanMovePhysics(s) && IsGrounded(s))
+                    {
+                        Vector3 fwd = DirTowardPlayer(s.Transform.position, s.Transform);
+                        s.Rb.AddForce(fwd * 1.15f + Vector3.up * 2.55f, ForceMode.VelocityChange);
+                    }
+                }
+                float pNorm = (u - 0.24f) / (pressU - 0.24f);
+                float arch = Mathf.Sin(pNorm * Mathf.PI);
+                ApplyScale(s, 1f - 0.09f * arch, 1f + 0.18f * arch, 1f - 0.09f * arch);
+                ApplyPoseRotation(s, 18f * pNorm * env, s.CurrentYaw, 0f);
+                return;
+            }
+
+            // *DETONATION!!* Shockwave bounce back + smug evil-genius chuckle watching the mushroom cloud!
+            if (!s.StageFlagB)
+            {
+                s.StageFlagB = true;
+                TransitionSessionFace(s, TsundereFaceExpr.Smug);
+                SafeCurlRuffle(s.Go, 1.1f, 1.35f);
+                Wobble(s, new Vector3(0f, -3.1f, -2.0f));
+                if (CanMovePhysics(s) && IsGrounded(s))
+                {
+                    Vector3 back = -DirTowardPlayer(s.Transform.position, s.Transform);
+                    s.Rb.AddForce(back * 1.10f + Vector3.up * 2.10f, ForceMode.VelocityChange);
+                }
+            }
+
+            float laugh = Mathf.Abs(Mathf.Sin(t * 7.5f * Mathf.PI));
+            float lSy = 1f + (0.14f * laugh - 0.05f) * env;
+            float lSxz = InvSqrtScale(lSy);
+            ApplyScale(s, lSxz, lSy, lSxz);
+            ApplyPoseRotation(s, -9f * laugh * env, s.CurrentYaw, Mathf.Sin(t * 3.8f * Mathf.PI * 2f) * 10f * env);
+            SafeCurlBias(s.Go, 0.09f * env, 16f * env, -5f * env, 0.22f);
+        }
+
+        private static void StepEmergencySiren(ActSession s, float dt, float env)
+        {
+            float t = s.Elapsed;
+
+            // WEE-WOO cruiser patrol spins & frantic authority hops!
+            int weeWooIdx = Mathf.FloorToInt(t * 2.6f);
+            TransitionSessionFace(s, (weeWooIdx & 1) == 0 ? TsundereFaceExpr.Angry : TsundereFaceExpr.Shock);
+
+            float sirenBob = Mathf.Abs(Mathf.Sin(t * 5.2f * Mathf.PI));
+            float sy = 1f + (0.16f * sirenBob - 0.07f) * env;
+            float sxz = InvSqrtScale(sy);
+            ApplyScale(s, sxz, sy, sxz);
+
+            float patrolSide = (weeWooIdx & 1) == 0 ? 1f : -1f;
+            float targetYaw = YawTowardPlayerOrCurrent(s) + patrolSide * 38f;
+            s.CurrentYaw = Mathf.LerpAngle(s.CurrentYaw, targetYaw, Mathf.Clamp01(dt * 15f));
+            ApplyPoseRotation(s, 6f * env, s.CurrentYaw, patrolSide * 16f * env);
+            SafeCurlBias(s.Go, 0.07f * env, 15f * env, -4f * env, 0.20f);
+
+            if (weeWooIdx != s.StepIndex)
+            {
+                s.StepIndex = weeWooIdx;
+                Wobble(s, new Vector3(patrolSide * 2.1f, 2.2f, 0.7f));
+                if (CanMovePhysics(s) && IsGrounded(s))
+                {
+                    Vector3 lat = RightFromYaw(YawTowardPlayerOrCurrent(s)) * patrolSide;
+                    s.Rb.AddForce(lat * 1.45f + Vector3.up * 1.95f, ForceMode.VelocityChange);
+                }
+            }
+        }
+
+        private static void StepYippeeParty(ActSession s, float dt, float env)
+        {
+            float t = s.Elapsed;
+            TransitionSessionFace(s, TsundereFaceExpr.Elated);
+
+            // Joyful TBH-creature YIPPEE!! celebration hops & wiggle!
+            float joyHop = Mathf.Abs(Mathf.Sin(t * 4.4f * Mathf.PI));
+            float sy = 1f + (0.22f * joyHop - 0.08f) * env;
+            float sxz = InvSqrtScale(sy);
+            ApplyScale(s, sxz, sy, sxz);
+
+            SteerYawTowardPlayer(s, dt, 10f);
+            float happyWiggle = Mathf.Sin(t * 8.8f * Mathf.PI) * 15f * env;
+            ApplyPoseRotation(s, -10f * joyHop * env, s.CurrentYaw, happyWiggle);
+            SafeCurlBias(s.Go, 0.11f * joyHop * env, 18f * env, -6f * env, 0.22f);
+
+            if (t >= s.NextHopAt)
+            {
+                s.NextHopAt = t + 0.34f;
+                Wobble(s, new Vector3(0f, 2.8f, 0.9f));
+                SafeCurlBounce(s.Go, 1.15f, 0.90f);
+                if (CanMovePhysics(s) && IsGrounded(s))
+                {
+                    s.Rb.AddForce(Vector3.up * 2.75f, ForceMode.VelocityChange);
+                }
+            }
+        }
+
+        private static void StepFairyWingsFly(ActSession s, float dt, float env)
+        {
+            float t = s.Elapsed;
+            float dur = Mathf.Max(0.8f, s.Duration);
+            float u = Mathf.Clamp01(t / dur);
+            float sc = Mathf.Max(0.5f, s.BaseScale.x);
+
+            // Magical-girl ascent to +1.10m in a graceful spiral, then soft touchdown!
+            float liftFactor;
+            if (u < 0.22f)
+            {
+                liftFactor = SmoothStep01(u / 0.22f);
+                TransitionSessionFace(s, TsundereFaceExpr.Elated);
+            }
+            else if (u < 0.78f)
+            {
+                liftFactor = 1f;
+                TransitionSessionFace(s, u < 0.54f ? TsundereFaceExpr.Elated : TsundereFaceExpr.Blush);
+            }
+            else
+            {
+                liftFactor = 1f - SmoothStep01((u - 0.78f) / 0.22f);
+                TransitionSessionFace(s, TsundereFaceExpr.Blush);
+            }
+
+            float flutterBob = Mathf.Sin(t * 3.8f * Mathf.PI * 2f) * 0.06f * liftFactor;
+            float targetAltitude = (1.10f * liftFactor + flutterBob) * sc;
+
+            float sy = 1f + (0.08f * liftFactor + 0.04f * Mathf.Sin(t * 7.5f * Mathf.PI * 2f)) * env;
+            float sxz = InvSqrtScale(sy);
+            ApplyScale(s, sxz, sy, sxz);
+
+            s.CurrentYaw = Mathf.Repeat(s.CurrentYaw + 155f * dt, 360f);
+            ApplyPoseRotation(s, -9f * liftFactor * env, s.CurrentYaw, -14f * liftFactor * env);
+            SafeCurlBias(s.Go, 0.12f * liftFactor * env, 17f * liftFactor * env, -7f * liftFactor * env, 0.24f);
+
+            if (CanMovePhysics(s))
+            {
+                float groundY = SampleGroundYFallback(s.Transform.position, sc, s.GroundBaseY);
+                s.GroundBaseY = groundY;
+                float currentAlt = s.Transform.position.y - groundY;
+                float altError = targetAltitude - currentAlt;
+                float desiredVy = Mathf.Clamp(altError * 7.0f, -3.0f, 4.2f);
+
+                float rad = s.CurrentYaw * Mathf.Deg2Rad;
+                Vector3 spiralTangent = new Vector3(Mathf.Sin(rad), 0f, Mathf.Cos(rad));
+                Vector3 toOrigin = s.StartPos - s.Transform.position;
+                toOrigin.y = 0f;
+                Vector3 tether = toOrigin.sqrMagnitude > 0.64f ? toOrigin.normalized * 1.1f : Vector3.zero;
+                Vector3 targetHoriz = (spiralTangent * 1.15f + tether) * liftFactor * sc;
+
+                Vector3 v = s.Rb.linearVelocity;
+                float gravComp = -Physics.gravity.y * dt;
+                float newVy = Mathf.MoveTowards(v.y + gravComp, desiredVy, 24.0f * dt);
+                s.Rb.linearVelocity = new Vector3(
+                    Mathf.Lerp(v.x, targetHoriz.x, Mathf.Clamp01(dt * 8f)),
+                    newVy,
+                    Mathf.Lerp(v.z, targetHoriz.z, Mathf.Clamp01(dt * 8f)));
+                s.Rb.angularVelocity = Vector3.zero;
+            }
+            else if (s.Rb == null || s.Rb.isKinematic)
+            {
+                s.KinematicLifted = true;
+                Vector3 p = s.Transform.position;
+                float baseY = Mathf.Max(s.GroundBaseY, s.StartPos.y);
+                s.Transform.position = new Vector3(p.x, baseY + targetAltitude, p.z);
+            }
+        }
+
+        private static void StepBabyPacifier(ActSession s, float dt, float env)
+        {
+            float t = s.Elapsed;
+            float dur = Mathf.Max(0.6f, s.Duration);
+            float u = Mathf.Clamp01(t / dur);
+
+            // Furious blushing baby-pacifier suckle & indignant tantrum bounces!
+            TransitionSessionFace(s, u < 0.62f ? TsundereFaceExpr.Blush : TsundereFaceExpr.Angry);
+
+            float suckle = Mathf.Sin(t * 4.8f * Mathf.PI * 2f);
+            float sy = 1f + (-0.11f + 0.10f * suckle) * env;
+            float sxz = InvSqrtScale(sy);
+            ApplyScale(s, sxz, sy, sxz);
+
+            SteerYawTowardPlayer(s, dt, 8f);
+            float tantrumRock = Mathf.Sin(t * 4.8f * Mathf.PI) * 18f * env;
+            ApplyPoseRotation(s, 7f * suckle * env, s.CurrentYaw, tantrumRock);
+            SafeCurlBias(s.Go, 0.05f * env, 12f * env, 3f * env, 0.20f);
+
+            if (t >= s.NextHopAt)
+            {
+                s.NextHopAt = t + 0.40f;
+                Wobble(s, new Vector3(tantrumRock * 0.1f, 2.0f, 0.8f));
+                if (CanMovePhysics(s) && IsGrounded(s))
+                {
+                    s.Rb.AddForce(Vector3.up * 1.75f, ForceMode.VelocityChange);
+                }
+            }
+        }
+
+        private static void StepBoomboxSquat(ActSession s, float dt, float env)
+        {
+            float beatTime = GetSyncedDanceClock(s);
+            const float beatHz = 2.25f; // 135 BPM hardbass DJ bounce
+            float phase = beatTime * beatHz;
+            int beatIdx = Mathf.FloorToInt(phase);
+            float side = (beatIdx & 1) == 0 ? 1f : -1f;
+
+            TransitionSessionFace(s, (beatIdx & 2) == 0 ? TsundereFaceExpr.Smug : TsundereFaceExpr.Elated);
+
+            // Deep Slav hardbass squat pumping sharply on every beat!
+            float pump = Mathf.Abs(Mathf.Sin(phase * Mathf.PI));
+            float sy = 1f + (-0.30f + 0.36f * pump) * env;
+            float sxz = InvSqrtScale(sy);
+            ApplyScaleWide(s, sxz, sy, sxz);
+
+            float baseYaw = YawTowardPlayerOrCurrent(s);
+            s.CurrentYaw = Mathf.LerpAngle(s.CurrentYaw, baseYaw + side * 18f * env, Mathf.Clamp01(dt * 14f));
+            ApplyPoseRotation(s, (6f - 12f * pump) * env, s.CurrentYaw, side * 16f * pump * env);
+            SafeCurlBias(s.Go, 0.09f * pump * env, (10f + 10f * pump) * env, -4f * env, 0.22f);
+
+            if (beatIdx != s.StepIndex)
+            {
+                s.StepIndex = beatIdx;
+                Wobble(s, new Vector3(side * 2.4f, 2.7f, 0.6f));
+                SafeCurlBounce(s.Go, 1.05f, 0.85f);
+                if (CanMovePhysics(s) && IsGrounded(s))
+                {
+                    Vector3 lat = RightFromYaw(baseYaw) * (side * 1.15f);
+                    s.Rb.AddForce(Vector3.up * 2.25f + lat, ForceMode.VelocityChange);
+                }
+            }
+        }
+
+        private static void StepRaincloudStorm(ActSession s, float dt, float env)
+        {
+            float t = s.Elapsed;
+            TransitionSessionFace(s, TsundereFaceExpr.Cry);
+
+            // Melted sad puddle (y ~ 0.65x) with soggy sniffle shivers under the dark raincloud!
+            float sniffle = Mathf.Sin(t * 14f * Mathf.PI * 2f) * 0.025f;
+            float sway = Mathf.Sin(t * 1.1f * Mathf.PI * 2f);
+            float sy = Mathf.Lerp(1f, 0.65f + sniffle, env);
+            float sxz = Mathf.Lerp(1f, 1.24f - sniffle * 0.5f, env);
+            ApplyScaleWide(s, sxz, sy, sxz);
+
+            SteerYawTowardPlayer(s, dt, 3.5f);
+            ApplyPoseRotation(s, 11f * env, s.CurrentYaw + sway * 10f * env, sway * 8f * env);
+            SafeCurlBias(s.Go, -0.07f * env, -8f * env, 10f * env, 0.25f);
+
+            if (t >= s.NextWobbleAt)
+            {
+                s.NextWobbleAt = t + 0.45f;
+                Wobble(s, new Vector3(sway * 0.7f, -1.2f, 0.3f));
+            }
+        }
+
+        private static void StepRoyalCrownOjou(ActSession s, float dt, float env)
+        {
+            float t = s.Elapsed;
+            float dur = Mathf.Max(0.6f, s.Duration);
+            float u = Mathf.Clamp01(t / dur);
+
+            // Haughty Ojou-sama "O-ho-ho-ho!" laugh bounces & regal chin-up posture!
+            TransitionSessionFace(s, u < 0.22f || u > 0.76f ? TsundereFaceExpr.Smug : TsundereFaceExpr.Elated);
+
+            float ohoho = Mathf.Abs(Mathf.Sin(t * 5.6f * Mathf.PI));
+            float sy = 1f + (0.15f * ohoho - 0.03f) * env;
+            float sxz = InvSqrtScale(sy);
+            ApplyScale(s, sxz, sy, sxz);
+
+            float regalSway = Mathf.Sin(t * 1.4f * Mathf.PI * 2f);
+            float baseYaw = YawTowardPlayerOrCurrent(s);
+            s.CurrentYaw = Mathf.LerpAngle(s.CurrentYaw, baseYaw + regalSway * 16f * env, Mathf.Clamp01(dt * 10f));
+            ApplyPoseRotation(s, (-12f - 4f * ohoho) * env, s.CurrentYaw, regalSway * 9f * env);
+            SafeCurlBias(s.Go, 0.10f * env, 14f * env, -6f * env, 0.22f);
+
+            if (t >= s.NextWobbleAt)
+            {
+                s.NextWobbleAt = t + 0.22f;
+                Wobble(s, new Vector3(0f, 1.65f, 0.45f));
+            }
+        }
+
+        private static void StepHelicopterSpin(ActSession s, float dt, float env)
+        {
+            float t = s.Elapsed;
+            float dur = Mathf.Max(0.8f, s.Duration);
+            float u = Mathf.Clamp01(t / dur);
+            float sc = Mathf.Max(0.5f, s.BaseScale.x);
+
+            // TsundereCopter! Spool up (0..14%), hover at +1.35m flying an aerial circle (14..80%), land cleanly (80..100%)!
+            float liftFactor;
+            if (u < 0.14f)
+            {
+                liftFactor = SmoothStep01(u / 0.14f);
+                TransitionSessionFace(s, TsundereFaceExpr.Smug);
+            }
+            else if (u < 0.80f)
+            {
+                liftFactor = 1f;
+                TransitionSessionFace(s, TsundereFaceExpr.Elated);
+            }
+            else
+            {
+                liftFactor = 1f - SmoothStep01((u - 0.80f) / 0.20f);
+                TransitionSessionFace(s, TsundereFaceExpr.Smug);
+            }
+
+            float rotorVib = Mathf.Sin(t * 28f * Mathf.PI * 2f) * 0.02f * liftFactor;
+            float targetAltitude = (1.35f * liftFactor + rotorVib) * sc;
+
+            float sy = 1f + (0.06f * liftFactor + rotorVib) * env;
+            float sxz = InvSqrtScale(sy);
+            ApplyScale(s, sxz, sy, sxz);
+
+            s.CurrentYaw = Mathf.Repeat(s.CurrentYaw + 230f * dt, 360f);
+            ApplyPoseRotation(s, 11f * liftFactor * env, s.CurrentYaw, -15f * liftFactor * env);
+            SafeCurlBias(s.Go, 0.08f * liftFactor * env, 26f * liftFactor * env, -4f * env, 0.22f);
+
+            if (CanMovePhysics(s))
+            {
+                float groundY = SampleGroundYFallback(s.Transform.position, sc, s.GroundBaseY);
+                s.GroundBaseY = groundY;
+                float currentAlt = s.Transform.position.y - groundY;
+                float altError = targetAltitude - currentAlt;
+                float desiredVy = Mathf.Clamp(altError * 7.5f, -3.4f, 4.6f);
+
+                float rad = s.CurrentYaw * Mathf.Deg2Rad;
+                Vector3 fwd = new Vector3(Mathf.Sin(rad), 0f, Mathf.Cos(rad));
+                Vector3 toOrigin = s.StartPos - s.Transform.position;
+                toOrigin.y = 0f;
+                Vector3 tether = toOrigin.sqrMagnitude > 1.25f ? toOrigin.normalized * 1.4f : Vector3.zero;
+                Vector3 targetHoriz = (fwd * 1.85f + tether) * liftFactor * sc;
+
+                Vector3 v = s.Rb.linearVelocity;
+                float gravComp = -Physics.gravity.y * dt;
+                float newVy = Mathf.MoveTowards(v.y + gravComp, desiredVy, 26.0f * dt);
+                s.Rb.linearVelocity = new Vector3(
+                    Mathf.Lerp(v.x, targetHoriz.x, Mathf.Clamp01(dt * 9f)),
+                    newVy,
+                    Mathf.Lerp(v.z, targetHoriz.z, Mathf.Clamp01(dt * 9f)));
+                s.Rb.angularVelocity = Vector3.zero;
+            }
+            else if (s.Rb == null || s.Rb.isKinematic)
+            {
+                s.KinematicLifted = true;
+                Vector3 p = s.Transform.position;
+                float baseY = Mathf.Max(s.GroundBaseY, s.StartPos.y);
+                s.Transform.position = new Vector3(p.x, baseY + targetAltitude, p.z);
+            }
+        }
+
+        private static void StepAnvilCrush(ActSession s, float dt, float env)
+        {
+            float t = s.Elapsed;
+            float dur = Mathf.Max(0.6f, s.Duration);
+            float u = Mathf.Clamp01(t / dur);
+            const float slamU = 0.28f;
+
+            SteerYawTowardPlayer(s, dt, 7f);
+
+            // Phase 1 (0..28%): Looking up at the whistling 100t anvil!
+            if (u < slamU)
+            {
+                TransitionSessionFace(s, u < 0.16f ? TsundereFaceExpr.Happy : TsundereFaceExpr.Shock);
+                float brace = SmoothStep01(u / slamU);
+                ApplyScale(s, 1f - 0.06f * brace, 1f + 0.12f * brace, 1f - 0.06f * brace);
+                ApplyPoseRotation(s, -15f * brace * env, s.CurrentYaw, 0f);
+                return;
+            }
+
+            // Phase 2 (28..82%): *100t CRUSH!!* Flattened cartoon pancake (y=0.34x, xz=1.55x) with dizzy wobble!
+            if (!s.StageFlagA)
+            {
+                s.StageFlagA = true;
+                TransitionSessionFace(s, TsundereFaceExpr.Shock);
+                SafeCurlRuffle(s.Go, 1.15f, 1.35f);
+                Wobble(s, new Vector3(0f, -4.4f, 0.6f));
+            }
+
+            if (u < 0.82f)
+            {
+                if (u > 0.50f)
+                    TransitionSessionFace(s, TsundereFaceExpr.Cry);
+
+                float dizzy = Mathf.Sin(t * 6.5f * Mathf.PI * 2f);
+                ApplyScaleWide(s, 1.55f + 0.03f * dizzy, 0.34f, 1.55f - 0.03f * dizzy);
+                ApplyPoseRotation(s, dizzy * 4f, s.CurrentYaw, dizzy * 6f);
+                SafeCurlBias(s.Go, -0.14f, 25f, 6f, 0.22f);
+                return;
+            }
+
+            // Phase 3 (82..100%): Accordion pop-back rebound glaring Angry!
+            if (!s.StageFlagB)
+            {
+                s.StageFlagB = true;
+                TransitionSessionFace(s, TsundereFaceExpr.Angry);
+                Wobble(s, new Vector3(0f, 3.6f, 0.8f));
+                SafeCurlBounce(s.Go, 1.35f, 0.95f);
+                if (CanMovePhysics(s) && IsGrounded(s))
+                {
+                    s.Rb.AddForce(Vector3.up * 2.15f, ForceMode.VelocityChange);
+                }
+            }
+
+            float popU = (u - 0.82f) / 0.18f;
+            float rebound = Mathf.Sin(popU * Mathf.PI) * 0.24f;
+            float rSy = 1f + rebound * env;
+            float rSxz = InvSqrtScale(rSy);
+            ApplyScaleWide(s, rSxz, rSy, rSxz);
+            ApplyPoseRotation(s, -8f * rebound * env, s.CurrentYaw, 0f);
+        }
+
+        private static void StepRadarHoloScan(ActSession s, float dt, float env)
+        {
+            float t = s.Elapsed;
+
+            // Stepped suspicious radar-sweep turns (+/-52 deg) & sonar-ping detective leans!
+            int scanStep = Mathf.FloorToInt(t * 1.5f);
+            TransitionSessionFace(s, (scanStep & 1) == 0 ? TsundereFaceExpr.Blink : TsundereFaceExpr.Smug);
+
+            float sweepOffset;
+            switch (scanStep % 4)
+            {
+                case 0: sweepOffset = -48f; break;
+                case 1: sweepOffset = 0f; break;
+                case 2: sweepOffset = 48f; break;
+                default: sweepOffset = 16f; break;
+            }
+
+            float targetYaw = YawTowardPlayerOrCurrent(s) + sweepOffset;
+            s.CurrentYaw = Mathf.LerpAngle(s.CurrentYaw, targetYaw, Mathf.Clamp01(dt * 11f));
+
+            float sonarPing = Mathf.Abs(Mathf.Sin(t * 3.0f * Mathf.PI));
+            float sy = 1f + (0.10f * sonarPing - 0.05f) * env;
+            float sxz = InvSqrtScale(sy);
+            ApplyScale(s, sxz, sy, sxz);
+            ApplyPoseRotation(s, 11f * env, s.CurrentYaw, Mathf.Sin(t * 3.0f * Mathf.PI) * 8f * env);
+            SafeCurlBias(s.Go, 0.06f * env, 10f * env, 5f * env, 0.22f);
+
+            if (scanStep != s.StepIndex)
+            {
+                s.StepIndex = scanStep;
+                Wobble(s, new Vector3(0.9f, 1.4f, 0.8f));
+            }
+        }
+
         // ------------------------------------------------------------------ Session Teardown & Helpers
 
         private static void StopByKey(IntPtr key, bool forceClearEmotes = true)
@@ -1687,6 +2978,19 @@ namespace TsundereSlime
 
             try
             {
+                if (s.Go != null)
+                {
+                    TsundereAbsurdTheater.ClearOn(s.Go);
+                }
+                else if (s.Transform != null)
+                {
+                    TsundereAbsurdTheater.ClearOn(s.Transform);
+                }
+            }
+            catch { }
+
+            try
+            {
                 if (s.Transform != null)
                 {
                     // Never overwrite localScale while Vacuumable is actively shrinking/launching the slime!
@@ -1695,12 +2999,32 @@ namespace TsundereSlime
                         GameObject scaleOwner = s.Go != null ? s.Go : s.Transform.gameObject;
                         s.Transform.localScale = ResolveCanonicalBaseScale(scaleOwner);
                         s.Transform.rotation = Quaternion.Euler(0f, s.CurrentYaw, 0f);
+
+                        if (s.KinematicLifted)
+                        {
+                            Vector3 p = s.Transform.position;
+                            s.Transform.position = new Vector3(p.x, Mathf.Max(s.GroundBaseY, s.StartPos.y), p.z);
+                            s.KinematicLifted = false;
+                        }
                     }
 
                     if (forceClearEmotes || s.HasEmote)
                     {
                         try { TsundereEmoteProps.ClearOn(s.Transform); } catch { }
                     }
+                }
+
+                if (!busyWithVac && CanMovePhysics(s) &&
+                    (s.Style == TsundereActStyle.UfoAbduction ||
+                     s.Style == TsundereActStyle.ElmoGodAscension ||
+                     s.Style == TsundereActStyle.ScooterDrift ||
+                     s.Style == TsundereActStyle.ZaWarudoStop ||
+                     s.Style == TsundereActStyle.FairyWingsFly ||
+                     s.Style == TsundereActStyle.HelicopterSpin))
+                {
+                    Vector3 v = s.Rb.linearVelocity;
+                    if (v.y > 0.2f)
+                        s.Rb.linearVelocity = new Vector3(v.x, 0f, v.z);
                 }
             }
             catch { }
@@ -1815,12 +3139,16 @@ namespace TsundereSlime
 
                 case TsundereActStyle.DazzledShield:
                 case TsundereActStyle.SleepyHeadNod:
+                case TsundereActStyle.RadarHoloScan:
                     return TsundereFaceExpr.Blink;
 
                 case TsundereActStyle.MinecraftChomp:
                 case TsundereActStyle.IdolTsunDance:
                 case TsundereActStyle.ChekushkaFolkHop:
                 case TsundereActStyle.BobuliatsiiaChaos:
+                case TsundereActStyle.YippeeParty:
+                case TsundereActStyle.FairyWingsFly:
+                case TsundereActStyle.HelicopterSpin:
                     return TsundereFaceExpr.Elated;
 
                 case TsundereActStyle.PhonkDriftSpin:
@@ -1830,23 +3158,40 @@ namespace TsundereSlime
                 case TsundereActStyle.BatiaSwagger:
                 case TsundereActStyle.LaughGiggle:
                 case TsundereActStyle.CameraIdolPose:
+                case TsundereActStyle.ScooterDrift:
+                case TsundereActStyle.CaptainHelm:
+                case TsundereActStyle.ZaWarudoStop:
+                case TsundereActStyle.BoomboxSquat:
+                case TsundereActStyle.RoyalCrownOjou:
                     return TsundereFaceExpr.Smug;
 
                 case TsundereActStyle.EagleDiveScream:
                 case TsundereActStyle.PanicZhenshchina:
                 case TsundereActStyle.LobotomyTwitch:
                 case TsundereActStyle.HairRuffleFix:
+                case TsundereActStyle.AirplaneCrash:
+                case TsundereActStyle.GiantBonkHammer:
+                case TsundereActStyle.UfoAbduction:
+                case TsundereActStyle.MetalPipeDrop:
+                case TsundereActStyle.EmergencySiren:
+                case TsundereActStyle.AnvilCrush:
                     return TsundereFaceExpr.Shock;
 
                 case TsundereActStyle.SadViolinPuddle:
+                case TsundereActStyle.RaincloudStorm:
                     return TsundereFaceExpr.Cry;
 
                 case TsundereActStyle.YameteShiver:
                 case TsundereActStyle.SaxophoneRomance:
+                case TsundereActStyle.BabyPacifier:
                     return TsundereFaceExpr.Blush;
 
                 case TsundereActStyle.MorningAlarmTantrum:
                 case TsundereActStyle.MarchParade:
+                case TsundereActStyle.TankProbitie:
+                case TsundereActStyle.AlarmClockKick:
+                case TsundereActStyle.TitanLightning:
+                case TsundereActStyle.NuclearButton:
                     return TsundereFaceExpr.Angry;
 
                 case TsundereActStyle.TalkBounce:
@@ -1863,22 +3208,31 @@ namespace TsundereSlime
                 case TsundereActStyle.IdolTsunDance:
                 case TsundereActStyle.PhonkDriftSpin:
                 case TsundereActStyle.ChekushkaFolkHop:
+                case TsundereActStyle.ScooterDrift:
+                case TsundereActStyle.CaptainHelm:
+                case TsundereActStyle.BoomboxSquat:
                     return TsundereEmoteKind.MusicNotes;
 
                 case TsundereActStyle.SaxophoneRomance:
                 case TsundereActStyle.CameraIdolPose:
+                case TsundereActStyle.FairyWingsFly:
                     return TsundereEmoteKind.FloatingHearts;
 
                 case TsundereActStyle.PanicZhenshchina:
                 case TsundereActStyle.SadViolinPuddle:
                 case TsundereActStyle.YameteShiver:
                 case TsundereActStyle.SleepyHeadNod:
+                case TsundereActStyle.AirplaneCrash:
+                case TsundereActStyle.UfoAbduction:
+                case TsundereActStyle.BabyPacifier:
                     return TsundereEmoteKind.SweatDrop;
 
                 case TsundereActStyle.MorningAlarmTantrum:
                 case TsundereActStyle.HairRuffleFix:
                 case TsundereActStyle.PickyFoodKick:
                 case TsundereActStyle.DazzledShield:
+                case TsundereActStyle.AlarmClockKick:
+                case TsundereActStyle.NuclearButton:
                     return TsundereEmoteKind.AngerVein;
 
                 default:
@@ -1901,8 +3255,40 @@ namespace TsundereSlime
                 case TsundereActStyle.DazzledShield: return 2.3f;
                 case TsundereActStyle.SleepyHeadNod: return 2.9f;
                 case TsundereActStyle.CameraIdolPose: return 2.7f;
+                case TsundereActStyle.AirplaneCrash: return 5.2f;
+                case TsundereActStyle.ScooterDrift: return 4.6f;
+                case TsundereActStyle.TankProbitie: return 4.0f;
+                case TsundereActStyle.CaptainHelm: return 4.4f;
+                case TsundereActStyle.GiantBonkHammer: return 3.6f;
+                case TsundereActStyle.UfoAbduction: return 4.8f;
+                case TsundereActStyle.AlarmClockKick: return 3.8f;
+                case TsundereActStyle.MetalPipeDrop: return 3.4f;
+                case TsundereActStyle.ZaWarudoStop: return 4.8f;
+                case TsundereActStyle.TitanLightning: return 5.0f;
+                case TsundereActStyle.NuclearButton: return 5.2f;
+                case TsundereActStyle.EmergencySiren: return 4.4f;
+                case TsundereActStyle.YippeeParty: return 3.4f;
+                case TsundereActStyle.FairyWingsFly: return 4.6f;
+                case TsundereActStyle.BabyPacifier: return 4.2f;
+                case TsundereActStyle.BoomboxSquat: return 4.6f;
+                case TsundereActStyle.RaincloudStorm: return 5.0f;
+                case TsundereActStyle.RoyalCrownOjou: return 4.4f;
+                case TsundereActStyle.HelicopterSpin: return 4.6f;
+                case TsundereActStyle.AnvilCrush: return 3.8f;
+                case TsundereActStyle.RadarHoloScan: return 4.8f;
                 default: return 3.2f;
             }
+        }
+
+        private static bool IsDedicatedTheaterAct(TsundereActStyle style)
+        {
+            return style >= TsundereActStyle.AirplaneCrash && style <= TsundereActStyle.RadarHoloScan;
+        }
+
+        private static float SmoothStep01(float x)
+        {
+            float c = Mathf.Clamp01(x);
+            return c * c * (3f - 2f * c);
         }
 
         private static bool IsRhythmicDance(TsundereActStyle style)
@@ -1910,7 +3296,8 @@ namespace TsundereSlime
             return style == TsundereActStyle.IdolTsunDance ||
                    style == TsundereActStyle.ChekushkaFolkHop ||
                    style == TsundereActStyle.PhonkDriftSpin ||
-                   style == TsundereActStyle.MarchParade;
+                   style == TsundereActStyle.MarchParade ||
+                   style == TsundereActStyle.BoomboxSquat;
         }
 
         private static float GetSyncedDanceClock(ActSession s)
@@ -1980,6 +3367,15 @@ namespace TsundereSlime
             float cx = Mathf.Clamp(sx, 0.42f, 1.55f);
             float cy = Mathf.Clamp(sy, 0.42f, 1.55f);
             float cz = Mathf.Clamp(sz, 0.42f, 1.55f);
+            s.Transform.localScale = new Vector3(s.BaseScale.x * cx, s.BaseScale.y * cy, s.BaseScale.z * cz);
+        }
+
+        private static void ApplyScaleWide(ActSession s, float sx, float sy, float sz)
+        {
+            if (s == null || s.Transform == null) return;
+            float cx = Mathf.Clamp(sx, 0.32f, 1.62f);
+            float cy = Mathf.Clamp(sy, 0.32f, 1.62f);
+            float cz = Mathf.Clamp(sz, 0.32f, 1.62f);
             s.Transform.localScale = new Vector3(s.BaseScale.x * cx, s.BaseScale.y * cy, s.BaseScale.z * cz);
         }
 
