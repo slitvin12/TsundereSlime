@@ -43,6 +43,7 @@ namespace TsundereSlime
         public static MelonPreferences_Entry<bool> GuaranteedHabitatGroves;
         public static MelonPreferences_Entry<bool> PlortMarketToySpawn;
         public static MelonPreferences_Entry<bool> AbsurdPropSkits;
+        public static MelonPreferences_Entry<bool> CalmInCorral;
 
         public static TsundereVoiceLanguage CurrentVoiceLanguage =>
             VoiceoverLanguage != null ? VoiceoverLanguage.Value : TsundereVoiceLanguage.Japanese;
@@ -94,6 +95,7 @@ namespace TsundereSlime
             GuaranteedHabitatGroves = Category.CreateEntry("GuaranteedHabitatGroves", true, "Spawn 2 welcoming wild Tsundere slimes when approaching an empty Home Grove");
             PlortMarketToySpawn = Category.CreateEntry("PlortMarketToySpawn", true, "Spawn Baka-Ribbon Tsundere Plushie by the Conservatory Plort Market and dispense bonus plushies on Tsundere Plort sales");
             AbsurdPropSkits = Category.CreateEntry("AbsurdPropSkits", true, "Enable 3D Absurd Prop Theater skits (airplane crash, scooter, tank, helm, bonk hammer, UFO, sax, JoJo, alarm clock)");
+            CalmInCorral = Category.CreateEntry("CalmInCorral", true, "Disable anger, jealous tantrums, comic pinch attacks, rivalry fights, and harsh/angry meme skits while inside a corral");
 
             if (ConfigRevision.Value < 2)
             {

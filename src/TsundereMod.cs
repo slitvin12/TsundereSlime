@@ -2,10 +2,11 @@ using System;
 using CottonLibrary;
 using CottonLibrary.Forge;
 using Il2Cpp;
+using Il2CppInterop.Runtime.Injection;
 using MelonLoader;
 using UnityEngine;
 
-[assembly: MelonInfo(typeof(TsundereSlime.TsundereMod), "Tsundere Slime", "4.2.0", "slitvin12")]
+[assembly: MelonInfo(typeof(TsundereSlime.TsundereMod), "Tsundere Slime", "4.2.1", "slitvin12")]
 [assembly: MelonGame("MonomiPark", "SlimeRancher2")]
 [assembly: MelonAdditionalDependencies("CottonLibrary")]
 
@@ -16,6 +17,9 @@ namespace TsundereSlime
         public static MelonLogger.Instance Log { get; private set; }
         public static SlimeDefinition SlimeDef { get; private set; }
         public static IdentifiableType PlortType { get; private set; }
+
+        /// <summary>Safe Il2CppInterop 1.5 liveness check: checks ReferenceEquals and WasCollected BEFORE UnityEngine.Object.op_Equality.</summary>
+        internal static bool Alive(UnityEngine.Object o) => !ReferenceEquals(o, null) && !o.WasCollected && o != null;
 
         static bool _bubbleHooked;
         static float _nextGlobalBubbleVoiceAt;
@@ -41,6 +45,15 @@ namespace TsundereSlime
         public override void OnInitializeMelon()
         {
             base.OnInitializeMelon();
+            try
+            {
+                if (!ClassInjector.IsTypeRegisteredInIl2Cpp<TsundereSlimeBehaviour>())
+                    ClassInjector.RegisterTypeInIl2Cpp<TsundereSlimeBehaviour>();
+            }
+            catch (Exception e)
+            {
+                LoggerInstance.Warning("RegisterTypeInIl2Cpp<TsundereSlimeBehaviour>: " + e.Message);
+            }
             Log = LoggerInstance;
             TsundereConfig.Init();
             SyncLiveSettings();
@@ -52,7 +65,7 @@ namespace TsundereSlime
             }
 
             TsundereDevCmd.Register();
-            Log.Msg("Tsundere Slime v4.2.0 initialized");
+            Log.Msg("Tsundere Slime v4.2.1 initialized");
         }
 
         static void SyncLiveSettings()
@@ -288,9 +301,15 @@ namespace TsundereSlime
             base.OnSceneWasLoaded(buildIndex, sceneName);
             if (sceneName == "MainMenuEnvironment")
             {
-                SafeClearAll(resetSlimeList: true);
+                OnSessionEnded();
                 try { TsundereDevCmd.RestoreVac(); } catch { }
             }
+        }
+
+        internal static void OnSessionEnded()
+        {
+            SafeClearAll(resetSlimeList: true);
+            try { TsunderePersistence.ClearSession(); } catch { }
         }
 
         public override void PreGameSaving()
@@ -334,7 +353,7 @@ namespace TsundereSlime
         {
             try
             {
-                if (__instance == null || __instance._config == null || __instance._config._plorts == null || __instance.pricesPanels == null)
+                if (!TsundereMod.Alive(__instance) || __instance._config == null || __instance._config._plorts == null || __instance.pricesPanels == null)
                     return;
 
                 var seen = new System.Collections.Generic.HashSet<string>();
@@ -366,7 +385,7 @@ namespace TsundereSlime
                 for (int i = 0; i < grpTr.childCount && totalSlots < uniquePlorts; i++)
                 {
                     GameObject child = grpTr.GetChild(i).gameObject;
-                    if (child == null || used.Contains(child.Pointer)) continue;
+                    if (!TsundereMod.Alive(child) || used.Contains(child.Pointer)) continue;
                     if (child.GetComponent<UnityEngine.UI.GridLayoutGroup>() == null) continue;
                     if (!child.activeSelf) child.SetActive(true);
                     int addCap = System.Math.Min(3, uniquePlorts - totalSlots);

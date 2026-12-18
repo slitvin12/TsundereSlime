@@ -170,7 +170,7 @@ namespace TsundereSlime
         internal static void EnsureBaseEntry()
         {
             if (SlimeDef == null) return;
-            if (BaseEntry != null && !BaseEntry.WasCollected)
+            if (TsundereMod.Alive(BaseEntry))
             {
                 if (BaseEntry._identifiableType == null)
                     BaseEntry._identifiableType = SlimeDef;
@@ -195,7 +195,7 @@ namespace TsundereSlime
                 {
                     foreach (IdentifiablePediaEntry ipe in Resources.FindObjectsOfTypeAll<IdentifiablePediaEntry>())
                     {
-                        if (ipe == null || ipe.WasCollected) continue;
+                        if (!TsundereMod.Alive(ipe)) continue;
                         if ((ipe._identifiableType != null && ipe._identifiableType.Pointer == SlimeDef.Pointer) ||
                             string.Equals(ipe.name, "tsundere_slime", StringComparison.OrdinalIgnoreCase))
                         {
@@ -222,7 +222,7 @@ namespace TsundereSlime
         internal static void EnsureRadiantEntry()
         {
             if (SlimeDef == null) return;
-            if (RadiantEntry != null && !RadiantEntry.WasCollected) return;
+            if (TsundereMod.Alive(RadiantEntry)) return;
             if (SlimeDef.RadiantBase == null) return;
 
             try
@@ -230,7 +230,7 @@ namespace TsundereSlime
                 // Reuse existing if already instantiated
                 foreach (RadiantSlimePediaEntry existing in Resources.FindObjectsOfTypeAll<RadiantSlimePediaEntry>())
                 {
-                    if (existing == null || existing.WasCollected) continue;
+                    if (!TsundereMod.Alive(existing)) continue;
                     if (string.Equals(existing.name, "radiant_tsundere_slime", StringComparison.OrdinalIgnoreCase) ||
                         (existing.SlimeDefinition != null && existing.SlimeDefinition.Pointer == SlimeDef.Pointer))
                     {
@@ -244,7 +244,7 @@ namespace TsundereSlime
                     RadiantSlimePediaEntry pinkRadEntry = null;
                     foreach (RadiantSlimePediaEntry e in Resources.FindObjectsOfTypeAll<RadiantSlimePediaEntry>())
                     {
-                        if (e == null || e.WasCollected) continue;
+                        if (!TsundereMod.Alive(e)) continue;
                         if (e.SlimeDefinition != null && string.Equals(e.SlimeDefinition.name, "Pink", StringComparison.Ordinal))
                         {
                             pinkRadEntry = e;
@@ -332,7 +332,7 @@ namespace TsundereSlime
 
         internal static void EnsureRadiantUnlockProvider(PediaDirector pd = null)
         {
-            if (RadiantEntry == null || RadiantEntry.WasCollected) return;
+            if (!TsundereMod.Alive(RadiantEntry)) return;
             if (pd == null) pd = GetPediaDirector();
             if (pd == null) return;
 
@@ -348,12 +348,12 @@ namespace TsundereSlime
         internal static void EnsureRadiantPediaCategory()
         {
             EnsureRadiantEntry();
-            if (RadiantEntry == null || RadiantEntry.WasCollected) return;
+            if (!TsundereMod.Alive(RadiantEntry)) return;
 
             PediaDirector pd = GetPediaDirector();
             EnsureRadiantUnlockProvider(pd);
 
-            if (_radCategory == null || _radCategory.WasCollected)
+            if (!TsundereMod.Alive(_radCategory))
             {
                 _radCategory = null;
                 foreach (RadiantSlimeDirectorConfiguration cfg in Resources.FindObjectsOfTypeAll<RadiantSlimeDirectorConfiguration>())
@@ -391,7 +391,7 @@ namespace TsundereSlime
             {
                 foreach (PediaEntry it in _radCategory._items)
                 {
-                    if (it != null && !it.WasCollected && seen.Add(it.Pointer))
+                    if (TsundereMod.Alive(it) && seen.Add(it.Pointer))
                         arrList.Add(it);
                 }
             }
@@ -426,7 +426,7 @@ namespace TsundereSlime
 
         internal static void EnsureRadiantEntryInRuntimeList(Il2CppSystem.Collections.Generic.List<PediaEntry> list)
         {
-            if (list == null || RadiantEntry == null || RadiantEntry.WasCollected) return;
+            if (list == null || !TsundereMod.Alive(RadiantEntry)) return;
             IntPtr target = RadiantEntry.Pointer;
             for (int i = 0; i < list.Count; i++)
             {
@@ -793,7 +793,7 @@ namespace TsundereSlime
             foreach (KeyValuePair<IntPtr, PediaEntryIconAndHighlights> kv in ActiveBaseViews)
             {
                 PediaEntryIconAndHighlights view = kv.Value;
-                if (view == null || view.WasCollected)
+                if (!TsundereMod.Alive(view))
                 {
                     DropViews.Add(kv.Key);
                     continue;
@@ -909,7 +909,7 @@ namespace TsundereSlime
 
         internal static void EnsureRadiantScreen(PediaRadiantSlimeScreen scr, IPediaRuntimeCategory<PediaEntry> catOverride, bool bindNewButtons)
         {
-            if (scr == null || RadiantEntry == null || RadiantEntry.WasCollected) return;
+            if (scr == null || !TsundereMod.Alive(RadiantEntry)) return;
 
             EnsureRadiantUnlockProvider();
             IPediaRuntimeCategory<PediaEntry> cat = catOverride != null ? catOverride : scr._category;
@@ -1125,7 +1125,7 @@ namespace TsundereSlime
 
         internal static void TickRadiantScreen(PediaRadiantSlimeScreen scr)
         {
-            if (scr == null || RadiantEntry == null || RadiantEntry.WasCollected) return;
+            if (scr == null || !TsundereMod.Alive(RadiantEntry)) return;
             IPediaRuntimeCategory<PediaEntry> cat = scr._category;
             PediaRuntimeCategory rt = cat != null ? cat.TryCast<PediaRuntimeCategory>() : null;
             Il2CppSystem.Collections.Generic.List<PediaEntry> items = rt != null ? rt._items : null;
@@ -1292,7 +1292,7 @@ namespace TsundereSlime
             try
             {
                 RadiantSlimePediaEntry rad = TsunderePedia.RadiantEntry;
-                if (__instance == null || rad == null || rad.WasCollected) return true;
+                if (__instance == null || !TsundereMod.Alive(rad)) return true;
                 IFullArtAndIconSource rawSrc = __instance._iconSource;
                 PediaEntry srcEntry = rawSrc != null ? rawSrc.TryCast<PediaEntry>() : null;
                 if (srcEntry != null && srcEntry.Pointer == rad.Pointer)
@@ -1322,27 +1322,27 @@ namespace TsundereSlime
     [HarmonyPatch(typeof(RadiantSlimeDirector), nameof(RadiantSlimeDirector.UnlockRadiantPediaEntry))]
     internal static class TsundereUnlockRadiantPediaPatch
     {
-        private static void Postfix(IdentifiableType radiantBaseType)
+        private static bool Prefix(RadiantSlimeDirector __instance, IdentifiableType radiantBaseType)
         {
             try
             {
                 SlimeDefinition ourDef = TsunderePedia.SlimeDef;
-                if (radiantBaseType == null || ourDef == null || radiantBaseType.Pointer != ourDef.Pointer)
-                    return;
+                if (!TsundereMod.Alive(radiantBaseType) || !TsundereMod.Alive(ourDef) || radiantBaseType.Pointer != ourDef.Pointer)
+                    return true;
 
                 SceneContext sc = SceneContext.Instance;
-                PediaDirector pd = sc != null ? sc.PediaDirector : null;
-                if (pd != null)
+                PediaDirector pd = TsundereMod.Alive(sc) ? sc.PediaDirector : null;
+                if (TsundereMod.Alive(pd))
                 {
+                    PediaEntry gen = TsundereMod.Alive(__instance) && TsundereMod.Alive(__instance._config)
+                        ? __instance._config.GeneralEntry : null;
+                    if (TsundereMod.Alive(gen) && !pd.IsUnlocked(gen))
+                        pd.Unlock(gen, true);
                     TsunderePedia.UnlockRadiantEntryInternal(pd, showPopup: true);
                 }
+                return false;
             }
-            catch { }
-        }
-
-        private static Exception Finalizer(Exception __exception)
-        {
-            return null;
+            catch { return true; }
         }
     }
 }

@@ -79,7 +79,7 @@ namespace TsundereSlime
         {
             try
             {
-                if (ToyDef != null && !ToyDef.WasCollected)
+                if (TsundereMod.Alive(ToyDef))
                 {
                     RegisterInLookupAndGroups(null);
                     ApplyFavoriteToTsundereDefinitions();
@@ -146,7 +146,7 @@ namespace TsundereSlime
 
         public static void RegisterPersistence(SaveReferenceTranslation srt = null)
         {
-            if (ToyDef == null || ToyDef.WasCollected) return;
+            if (!TsundereMod.Alive(ToyDef)) return;
 
             try
             {
@@ -184,7 +184,7 @@ namespace TsundereSlime
 
         public static void Tick()
         {
-            if (ToyDef == null || ToyDef.WasCollected) return;
+            if (!TsundereMod.Alive(ToyDef)) return;
             if (!IsActiveGameplayScene()) return;
 
             float now = Time.unscaledTime;
@@ -230,7 +230,7 @@ namespace TsundereSlime
 
         public static bool IsTsundereToy(IdentifiableType id)
         {
-            if (id == null || ToyDef == null || ToyDef.WasCollected) return false;
+            if (id == null || !TsundereMod.Alive(ToyDef)) return false;
             if (id.Pointer == ToyDef.Pointer) return true;
             string n = id.name;
             return !string.IsNullOrEmpty(n) && string.Equals(n, ToyName, StringComparison.OrdinalIgnoreCase);
@@ -247,7 +247,7 @@ namespace TsundereSlime
 
         public static GameObject SpawnInFrontOfPlayer(out string msg)
         {
-            if (ToyDef == null || ToyDef.WasCollected)
+            if (!TsundereMod.Alive(ToyDef))
             {
                 msg = "toy: ToyDef not initialized";
                 return null;
@@ -281,7 +281,7 @@ namespace TsundereSlime
 
         public static GameObject SpawnAtPlortMarket(bool force, out string msg)
         {
-            if (ToyDef == null || ToyDef.WasCollected)
+            if (!TsundereMod.Alive(ToyDef))
             {
                 msg = "toy market: ToyDef not initialized";
                 return null;
@@ -348,7 +348,7 @@ namespace TsundereSlime
         public static string DescribeStatus()
         {
             int live = CountLiveToys();
-            bool defOk = ToyDef != null && !ToyDef.WasCollected;
+            bool defOk = TsundereMod.Alive(ToyDef);
             return string.Format(CultureInfo.InvariantCulture,
                 "toyDef={0} customMesh={1} marketSpawn={2} live={3} plortsSold={4} nextBonus={5} marketSpawns={6} bonusSpawns={7}",
                 defOk ? ToyDef.name : "null",
@@ -366,7 +366,7 @@ namespace TsundereSlime
         internal static void OnPlortScored(ScorePlort sp, IdentifiableType id, int deposits, bool byDrone)
         {
             if (!EnableMarketSpawn || sp == null || id == null || deposits <= 0) return;
-            if (ToyDef == null || ToyDef.WasCollected) return;
+            if (!TsundereMod.Alive(ToyDef)) return;
             if (!IsTsunderePlort(id)) return;
 
             PlortsSoldCount += deposits;
@@ -395,7 +395,7 @@ namespace TsundereSlime
         {
             if (id == null) return false;
             IdentifiableType pt = TsundereMod.PlortType;
-            if (pt != null && !pt.WasCollected && id.Pointer == pt.Pointer) return true;
+            if (TsundereMod.Alive(pt) && id.Pointer == pt.Pointer) return true;
             string n = id.name;
             if (string.IsNullOrEmpty(n)) return false;
             return n.IndexOf("Tsundere", StringComparison.OrdinalIgnoreCase) >= 0
@@ -608,7 +608,7 @@ namespace TsundereSlime
             {
                 foreach (ToyDefinition t in Resources.FindObjectsOfTypeAll<ToyDefinition>())
                 {
-                    if (t == null || t.WasCollected || t.prefab == null) continue;
+                    if (!TsundereMod.Alive(t) || t.prefab == null) continue;
                     if (string.Equals(t.name, ToyName, StringComparison.OrdinalIgnoreCase)) continue;
 
                     string n = t.name != null ? t.name : "";
@@ -876,7 +876,7 @@ namespace TsundereSlime
 
         private static void RegisterInLookupAndGroups(ToyDefinition templateToy)
         {
-            if (ToyDef == null || ToyDef.WasCollected) return;
+            if (!TsundereMod.Alive(ToyDef)) return;
 
             LookupDirector ld = ResolveLookupDirector();
 
@@ -929,17 +929,17 @@ namespace TsundereSlime
 
         private static void ApplyFavoriteToTsundereDefinitions()
         {
-            if (ToyDef == null || ToyDef.WasCollected) return;
+            if (!TsundereMod.Alive(ToyDef)) return;
 
             SlimeDefinition baseDef = TsundereMod.SlimeDef;
-            if (baseDef != null && !baseDef.WasCollected)
+            if (TsundereMod.Alive(baseDef))
                 PrependFavoriteToy(baseDef, ToyDef);
 
             try
             {
                 foreach (SlimeDefinition sd in Resources.FindObjectsOfTypeAll<SlimeDefinition>())
                 {
-                    if (sd == null || sd.WasCollected) continue;
+                    if (!TsundereMod.Alive(sd)) continue;
                     bool isTsun = baseDef != null
                         ? SlimeEvents.Matches(sd, baseDef, largos: true)
                         : (sd.name != null && sd.name.IndexOf("Tsundere", StringComparison.OrdinalIgnoreCase) >= 0);
@@ -978,7 +978,7 @@ namespace TsundereSlime
 
         private static GameObject SpawnToyActor(Vector3 pos, Quaternion rot)
         {
-            if (ToyDef == null || ToyDef.WasCollected || ToyDef.prefab == null) return null;
+            if (!TsundereMod.Alive(ToyDef) || ToyDef.prefab == null) return null;
 
             try
             {
@@ -1230,7 +1230,7 @@ namespace TsundereSlime
         {
             output.Clear();
             SeenToyPtrs.Clear();
-            if (ToyDef == null || ToyDef.WasCollected) return;
+            if (!TsundereMod.Alive(ToyDef)) return;
 
             try
             {

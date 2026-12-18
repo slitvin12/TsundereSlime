@@ -119,6 +119,10 @@ namespace TsundereSlime
         float _turningUntil;
         Quaternion _turnTargetRot;
 
+        // Cached corral calm check
+        bool _inCorralCached;
+        float _nextCorralCheckAt;
+
         // Particle emitters
         ParticleSystem _blushFx;
         ParticleSystem _jealousFx;
@@ -131,6 +135,25 @@ namespace TsundereSlime
         public bool IsLargo => _isLargo;
         public bool IsFree => _actor != null && _actor.Free;
         public float LastBeatrixActionTime => _lastBeatrixActionAt;
+
+        public bool IsCalmInCorral()
+        {
+            if (TsundereConfig.CalmInCorral != null && !TsundereConfig.CalmInCorral.Value)
+                return false;
+            if (Time.time >= _nextCorralCheckAt)
+            {
+                _nextCorralCheckAt = Time.time + 1.0f;
+                bool inside = false;
+                try
+                {
+                    Vector3 p = _actor != null ? _actor.Center : transform.position;
+                    inside = CorralRegion.IsWithin(p) || CorralRegion.IsWithin(transform.position);
+                }
+                catch { inside = false; }
+                _inCorralCached = inside;
+            }
+            return _inCorralCached;
+        }
 
         public bool CanStartChoreography =>
             _started &&
@@ -419,6 +442,18 @@ namespace TsundereSlime
                         ApplyMood(baseline, wobble: false);
                     }
                 }
+                if (IsCalmInCorral() && Time.time >= _forcedMoodUntil)
+                {
+                    if (_mood == TsundereMood.JealousTantrum)
+                    {
+                        _moodUntil = 0f;
+                        var baseline = _trust >= 0.62f ? TsundereMood.SecretDere : TsundereMood.ProudTsun;
+                        _mood = baseline;
+                        ApplyMood(baseline, wobble: false);
+                    }
+                    if (_actor.Agitation > 0.30f)
+                        _actor.SetEmotion(SlimeEmotions.Emotion.AGITATION, 0.15f);
+                }
 
                 // 4) Smooth 180 turn-away (only when free and not performing choreography)
                 if (_turningUntil > Time.time && _actor.Free && !TsundereChoreography.IsPerforming(gameObject, out _))
@@ -622,33 +657,50 @@ namespace TsundereSlime
             bool activelyStaredAt = dist <= 6.0f && dot > 0.78f && clearLos;
             bool watching = dist <= 7.5f && dot >= 0.25f && clearLos;
 
+            bool calmCorral = IsCalmInCorral();
             if (Time.time >= _stareCooldownUntil && _mood != TsundereMood.JealousTantrum)
             {
                 if (activelyStaredAt)
                 {
                     _stareTimer += dt;
 
-                    if (_stareTimer >= 1.4f && !_starePoutTriggered)
+                    if (calmCorral)
                     {
-                        _starePoutTriggered = true;
-                        _shyWindowUntil = Mathf.Max(_shyWindowUntil, Time.time + 6.6f);
-                        SetMood(TsundereMood.PoutTurnAway, 6.6f);
-                        if (!TryPlayElevenTriggerOnSlime(TsundereTrigger.StareClose, interrupt: false))
-                            PlaySfx(TsundereVisuals.SfxHmph, 0.9f);
-                        TsundereEmoteProps.Show(transform, TsundereEmoteKind.AngerVein, 2.2f, Scale);
-                        TurnAwayAndHop(2.2f, 3.8f);
-                        Say(TsundereTrigger.StareClose, TsundereMood.PoutTurnAway);
+                        if (_stareTimer >= 2.2f && !_stareBlushTriggered)
+                        {
+                            _stareBlushTriggered = true;
+                            _stareCooldownUntil = Time.time + 22.0f;
+                            SetMood(TsundereMood.FlusteredBlush, 4.8f);
+                            PlaySfx(TsundereVisuals.SfxBlushSteam, 0.85f);
+                            TryPlayElevenTriggerOnSlime(TsundereTrigger.StareClose, interrupt: false);
+                            TsundereEmoteProps.Show(transform, TsundereEmoteKind.SweatDrop, 2.8f, Scale);
+                            Say(TsundereTrigger.StareClose, TsundereMood.FlusteredBlush, force: true);
+                        }
                     }
-
-                    if (_stareTimer >= 3.2f && !_stareBlushTriggered)
+                    else
                     {
-                        _stareBlushTriggered = true;
-                        _shyWindowUntil = Time.time + 4.8f;
-                        SetMood(TsundereMood.FlusteredBlush, 4.8f);
-                        PlaySfx(TsundereVisuals.SfxBlushSteam, 0.85f);
-                        TryPlayElevenTriggerOnSlime(TsundereTrigger.StareClose, interrupt: true, bypassCooldown: true);
-                        TsundereEmoteProps.Show(transform, TsundereEmoteKind.SweatDrop, 2.8f, Scale);
-                        Say(TsundereTrigger.StareClose, TsundereMood.FlusteredBlush, force: true);
+                        if (_stareTimer >= 1.4f && !_starePoutTriggered)
+                        {
+                            _starePoutTriggered = true;
+                            _shyWindowUntil = Mathf.Max(_shyWindowUntil, Time.time + 6.6f);
+                            SetMood(TsundereMood.PoutTurnAway, 6.6f);
+                            if (!TryPlayElevenTriggerOnSlime(TsundereTrigger.StareClose, interrupt: false))
+                                PlaySfx(TsundereVisuals.SfxHmph, 0.9f);
+                            TsundereEmoteProps.Show(transform, TsundereEmoteKind.AngerVein, 2.2f, Scale);
+                            TurnAwayAndHop(2.2f, 3.8f);
+                            Say(TsundereTrigger.StareClose, TsundereMood.PoutTurnAway);
+                        }
+
+                        if (_stareTimer >= 3.2f && !_stareBlushTriggered)
+                        {
+                            _stareBlushTriggered = true;
+                            _shyWindowUntil = Time.time + 4.8f;
+                            SetMood(TsundereMood.FlusteredBlush, 4.8f);
+                            PlaySfx(TsundereVisuals.SfxBlushSteam, 0.85f);
+                            TryPlayElevenTriggerOnSlime(TsundereTrigger.StareClose, interrupt: true, bypassCooldown: true);
+                            TsundereEmoteProps.Show(transform, TsundereEmoteKind.SweatDrop, 2.8f, Scale);
+                            Say(TsundereTrigger.StareClose, TsundereMood.FlusteredBlush, force: true);
+                        }
                     }
                 }
                 else if (!_starePoutTriggered)
@@ -658,7 +710,7 @@ namespace TsundereSlime
             }
 
             // Shy window: refuse nearby fruit while watched, dash to eat behind your back when player looks away
-            if (_shyWindowUntil > Time.time && _mood != TsundereMood.JealousTantrum)
+            if (!calmCorral && _shyWindowUntil > Time.time && _mood != TsundereMood.JealousTantrum)
             {
                 if (watching)
                 {
@@ -779,6 +831,7 @@ namespace TsundereSlime
         void UpdateJealousySensor(float dist)
         {
             if (!TsundereConfig.JealousyBoop.Value || !_actor.Free || _actor.Asleep) return;
+            if (IsCalmInCorral()) return;
             if (Time.time < _jealousCooldownUntil) return;
 
             bool triggered = false;
@@ -818,7 +871,7 @@ namespace TsundereSlime
                 }
             }
 
-            if (!triggered && _actor.Hunger >= 0.72f && _actor.Agitation >= 0.55f)
+            if (!triggered && _actor.Hunger >= 0.85f && _actor.Agitation >= 0.72f)
             {
                 triggered = true;
                 hungryTrigger = true;
@@ -826,7 +879,7 @@ namespace TsundereSlime
 
             if (triggered)
             {
-                _jealousCooldownUntil = Time.time + 11.0f;
+                _jealousCooldownUntil = Time.time + 26.0f;
                 EnterJealousTantrum(hungryTrigger);
             }
         }
@@ -871,6 +924,7 @@ namespace TsundereSlime
         void UpdateComicPinch(float dist)
         {
             if (!TsundereConfig.JealousyBoop.Value) return;
+            if (IsCalmInCorral()) return;
             int dmg = TsundereConfig.PinchDamage.Value;
             if (dmg <= 0 || !_actor.Free || _actor.Asleep) return;
             if (dist > 2.6f || Time.time < _nextPinchAt) return;
@@ -1111,14 +1165,15 @@ namespace TsundereSlime
                 return true;
             }
 
-            var entry = TsundereSoundCatalog.PickRandomWeighted(preferAnime);
+            bool excludeAngry = !force && IsCalmInCorral();
+            var entry = TsundereSoundCatalog.PickRandomWeighted(preferAnime, excludeAngry);
             if (!force && entry != null &&
                 (entry.Category == TsundereSoundCategory.AnimeSong || entry.Category == TsundereSoundCategory.MemeSong) &&
                 Time.time < _nextGlobalSongAt)
             {
                 var fallbackCat = World.Chance(0.35f) ? TsundereSoundCategory.MemeReaction : TsundereSoundCategory.AnimeReaction;
-                entry = TsundereSoundCatalog.PickRandom(fallbackCat);
-                if (entry == null) entry = TsundereSoundCatalog.PickRandom(TsundereSoundCategory.AnimeReaction);
+                entry = TsundereSoundCatalog.PickRandom(fallbackCat, excludeAngry);
+                if (entry == null) entry = TsundereSoundCatalog.PickRandom(TsundereSoundCategory.AnimeReaction, excludeAngry);
             }
             if (entry == null || string.IsNullOrEmpty(entry.Id)) return false;
 
@@ -1184,6 +1239,9 @@ namespace TsundereSlime
             }
 
             _lastBeatrixActionAt = Time.time;
+            bool calmCorral = IsCalmInCorral();
+            if (calmCorral && (action == TsunderePlayerAction.SprintingBy || action == TsunderePlayerAction.JetpackHover))
+                return;
 
             TsundereTrigger trig;
             TsundereMood mood;
@@ -1261,13 +1319,15 @@ namespace TsundereSlime
 
                 case TsunderePlayerAction.PulseOrShoot:
                     trig = TsundereTrigger.BeatrixPulse;
-                    mood = TsundereMood.JealousTantrum;
+                    mood = calmCorral ? TsundereMood.FlusteredBlush : TsundereMood.JealousTantrum;
                     act = TsundereActStyle.HairRuffleFix;
                     face = TsundereFaceExpr.Shock;
-                    emote = TsundereEmoteKind.AngerVein;
-                    soundId = PickElevenForTrigger(TsundereTrigger.BeatrixPulse);
+                    emote = calmCorral ? TsundereEmoteKind.SweatDrop : TsundereEmoteKind.AngerVein;
+                    soundId = calmCorral ? null : PickElevenForTrigger(TsundereTrigger.BeatrixPulse);
                     if (soundId == null)
-                        soundId = ResolveSoundId("snd_meme_turbina", "snd_meme_da_zavali", TsundereSoundCatalog.IdYamete);
+                        soundId = calmCorral
+                            ? ResolveSoundId(TsundereSoundCatalog.IdYamete, TsundereSoundCatalog.IdAnimeAh)
+                            : ResolveSoundId("snd_meme_turbina", "snd_meme_da_zavali", TsundereSoundCatalog.IdYamete);
                     dur = 2.5f;
                     keepExactDur = true;
                     try { TsundereCurlPhysics.TriggerRuffle(gameObject, 1.4f, 1.25f); } catch { }
@@ -1275,10 +1335,10 @@ namespace TsundereSlime
 
                 case TsunderePlayerAction.FlashlightShined:
                     trig = TsundereTrigger.FlashlightBlind;
-                    mood = TsundereMood.PoutTurnAway;
+                    mood = calmCorral ? TsundereMood.FlusteredBlush : TsundereMood.PoutTurnAway;
                     act = TsundereActStyle.DazzledShield;
                     face = TsundereFaceExpr.Blink;
-                    emote = TsundereEmoteKind.AngerVein;
+                    emote = calmCorral ? TsundereEmoteKind.SweatDrop : TsundereEmoteKind.AngerVein;
                     soundId = PickElevenForTrigger(TsundereTrigger.FlashlightBlind);
                     if (soundId == null)
                         soundId = ResolveSoundId("snd_meme_shocked", TsundereSoundCatalog.IdAnimeAh, TsundereSoundCatalog.IdYamete);
@@ -1324,12 +1384,15 @@ namespace TsundereSlime
 
                 case TsunderePlayerAction.WokeFromSleep:
                     trig = TsundereTrigger.BeatrixWakeUp;
-                    mood = TsundereMood.PoutTurnAway;
-                    act = TsundereActStyle.MorningAlarmTantrum;
-                    face = TsundereFaceExpr.Angry;
-                    emote = TsundereEmoteKind.AngerVein;
-                    soundId = PickElevenForTrigger(TsundereTrigger.BeatrixWakeUp);
-                    if (soundId == null) soundId = ResolveSoundId(TsundereSoundCatalog.IdWakeup, "budilnik", TsundereSoundCatalog.IdOhayo);
+                    mood = calmCorral ? TsundereMood.FlusteredBlush : TsundereMood.PoutTurnAway;
+                    act = calmCorral ? TsundereActStyle.SleepyHeadNod : TsundereActStyle.MorningAlarmTantrum;
+                    face = calmCorral ? TsundereFaceExpr.Blink : TsundereFaceExpr.Angry;
+                    emote = calmCorral ? TsundereEmoteKind.SweatDrop : TsundereEmoteKind.AngerVein;
+                    soundId = calmCorral ? null : PickElevenForTrigger(TsundereTrigger.BeatrixWakeUp);
+                    if (soundId == null)
+                        soundId = calmCorral
+                            ? ResolveSoundId(TsundereSoundCatalog.IdOhayo, TsundereSoundCatalog.IdTuturu)
+                            : ResolveSoundId(TsundereSoundCatalog.IdWakeup, "budilnik", TsundereSoundCatalog.IdOhayo);
                     dur = 3.5f;
                     break;
 
@@ -1490,8 +1553,9 @@ namespace TsundereSlime
                 return;
 
             // 2) High-speed plorts, crates, toys, resources, or fast-launched slimes -> HitByObject
+            if (IsCalmInCorral()) return;
             bool isSlime = DietTools.IsSlime(otherType);
-            if (isSlime && sqrVel < 9.5f) return; // Ignore gentle slime-to-slime idle hops
+            if (isSlime && sqrVel < 16.0f) return; // Ignore gentle slime-to-slime idle hops
 
             bool isPlort = DietTools.IsPlort(otherType) || ContainsKeyword(otherName, "Plort");
             bool isToy = (otherType != null && otherType.Is<ToyDefinition>()) ||
@@ -1500,7 +1564,7 @@ namespace TsundereSlime
 
             if (isPlort || isToy || isCrateOrProp || isSlime || sqrVel >= 11.0f)
             {
-                _nextCollisionReactAt = Time.time + 6.5f;
+                _nextCollisionReactAt = Time.time + 14.0f;
                 TriggerHitByObject();
             }
         }
@@ -1543,7 +1607,7 @@ namespace TsundereSlime
             }
 
             // 3) Nearby 2nd TsundereSlimeBehaviour within 2.6m -> TsundereRivalChat dual-slime argument
-            if (Time.time >= _nextRivalChatAt && Time.time >= _nextGlobalRivalChatAt)
+            if (!IsCalmInCorral() && Time.time >= _nextRivalChatAt && Time.time >= _nextGlobalRivalChatAt)
             {
                 float maxRivalSqr = 2.6f * 2.6f;
                 for (int i = All.Count - 1; i >= 0; i--)
@@ -1552,6 +1616,7 @@ namespace TsundereSlime
                     if (peer == null) { All.RemoveAt(i); continue; }
                     if (peer.Pointer == Pointer || !peer._started || peer._actor == null || !peer._actor.Alive) continue;
                     if (!peer._actor.Free || peer._actor.Asleep || Time.time < peer._nextRivalChatAt) continue;
+                    if (peer.IsCalmInCorral()) continue;
                     if (TsundereChoreography.IsPerforming(peer.gameObject, out _)) continue;
                     if ((peer.transform.position - transform.position).sqrMagnitude <= maxRivalSqr)
                     {

@@ -12,8 +12,10 @@ const cinema = find('#cinema');
 const film = find('#film');
 const demo = find('#demo');
 const toggle = find('#toggle');
-const tabs = all('[role="tab"]');
+const tabs = all('#guide [role="tab"]');
 const profile = find('#profile');
+const verTabs = all('#updates [role="tab"]');
+const verPanel = find('#ver-panel');
 
 if (english) {
   document.documentElement.lang = 'en';
@@ -133,6 +135,99 @@ tabs.forEach((tab, i) => {
   });
 });
 select(tabs[0]);
+
+const changelog = {
+  '4.2.1': {
+    tag: localize('v4.2.1 · 18.12.2026 · Актуальная', 'v4.2.1 · Dec 18, 2026 · Latest'),
+    title: localize('Защита сейвов и стабильность IL2CPP', 'Save Safety & IL2CPP Stability'),
+    url: 'https://github.com/slitvin12/TsundereSlime/releases/tag/v4.2.1',
+    items: english ? [
+      ['Drone Quantum Cloud:', 'fixes the vanilla SR2 1.3.0 load crash on removed modded items (', 'DroneCloudModel.Push', ') and stores Tsundere cloud items in per-save ', 'drone_cloud_state.json', '.'],
+      ['Radiant Slimes (RadiantSlimesV03):', 'full ', 'radiants_state.json', ' sidecar (counts, shuffle bags & lost-radiant queues including largos), cross-save isolation and session reset via ', 'SceneContext.OnSessionEnded', '.'],
+      ['Pre-Load Registration & Slimepedia:', 'hooks ', 'CreateLoadReferenceTranslation', ' & ', 'LoadFallbackSave', ' before push, and unlocks the general Radiant Slimepedia entry (', 'GeneralEntry', ').'],
+      ['IL2CPP / GC Safety:', 'replaced 55+ inverted ', 'WasCollected', ' checks with ', 'TsundereMod.Alive', ' (incl. ', 'IsClipAlive', ') and switched IL2CPP array writes to GC write-barriers (', 'Gc.Array', ').']
+    ] : [
+      ['Облако дронов (Quantum Cloud):', 'добавлена защита ', 'DroneCloudModel.Push', ' от ванильного краша SR2 1.3.0 на предметах удалённых модов и отдельный сайдкар ', 'drone_cloud_state.json', '.'],
+      ['Сияющие слаймы (RadiantSlimesV03):', 'полный сайдкар ', 'radiants_state.json', ' (счётчики, мешки, очередь потерянных с ларго), изоляция слотов сейвов и сброс через ', 'SceneContext.OnSessionEnded', '.'],
+      ['Загрузка сейвов и Слаймопедия:', 'предзагрузочная регистрация через ', 'CreateLoadReferenceTranslation', ' и ', 'LoadFallbackSave', ', разблокировка общей статьи «Лучистые слаймы» (', 'GeneralEntry', ').'],
+      ['IL2CPP / GC и чистота кода:', 'исправлены 55+ проверок ', 'WasCollected', ' через ', 'TsundereMod.Alive', ' (включая ', 'IsClipAlive', ') и переведены записи в массивы на GC write-barriers (', 'Gc.Array', ').']
+    ]
+  },
+  '4.2.0': {
+    tag: localize('v4.2.0 · Декабрь 2026', 'v4.2.0 · Dec 2026'),
+    title: localize('23 3D-сценки, 151 звук, Родные рощи и Плюшевая игрушка', '23 3D Skits, 151 Sounds, Home Groves & Plush Toy'),
+    url: 'https://github.com/slitvin12/TsundereSlime/releases/tag/v4.2.0',
+    items: english ? [
+      ['4-Zone Wild Home Groves:', 'stable ', 'SpawnHomes', ' across Rainbow Fields, Starlight Strand, Ember Valley & Powderfall Bluffs.'],
+      ['Baka-Ribbon Plushie (3D Toy):', 'spawns by the Plort Market, drops on your 1st & every 12th Tsundere Plort sold, squeaks and calms tantrums.'],
+      ['23 Absurd 3D Prop Theater Skits & 151 Sounds:', '94+ uncut meme/anime clips, 29 JP/RU ElevenLabs lines, comedy SFX and sculpted 3D props (airplane, zawarudo, titan, anvil, crown, helicopter and more).']
+    ] : [
+      ['Родные рощи в 4 зонах:', 'стабильные ', 'SpawnHomes', ' в Радужных полях, Звёздном береге, Тлеющей долине и Утёсах снегопада.'],
+      ['Плюшевая Бака-Цундере (3D-игрушка):', 'ждёт у Маркета плортов, выдаётся за 1-й и каждые 12 проданных плортов, пищит и успокаивает истерики.'],
+      ['23 абсурдные 3D-сценки и 151 звук:', '94+ мем/аниме-трека без обрезки, 29 реплик ElevenLabs (JP/RU), комедийные SFX и 3D-пропы (самолёт, zawarudo, титан, наковальня, корона, вертолёт и др.).']
+    ]
+  },
+  '4.0.0': {
+    tag: localize('v4.0.0 · Декабрь 2026', 'v4.0.0 · Dec 2026'),
+    title: localize('Сияющая форма, 22 ларго, Слаймопедия и озвучка', 'Radiant Form, 22 Largos, Slimepedia & Voiceover'),
+    url: 'https://github.com/slitvin12/TsundereSlime/releases/tag/v4.0.0',
+    items: english ? [
+      ['Radiant Variant & All 22 Largos:', 'pearlescent Radiant Tsundere with sapphire bows and partner-preserving largos on ', 'FACE_ATTACH', ' (including Classic Slimes).'],
+      ['Slimepedia & JP/RU Voiceover:', 'native Base + Radiant Slimepedia entries, 24 procedural choreographies, 9-bone curl physics and Esc pause settings.']
+    ] : [
+      ['Сияющая форма и 22 ларго:', 'жемчужная Сияющая Цундере с сапфировыми бантами и сохранением ушек/крыльев второго родителя на ', 'FACE_ATTACH', ' (включая Classic Slimes).'],
+      ['Слаймопедия и озвучка JP/RU:', 'родные карточки в обычной и Сияющей Слаймопедии, 24 хореографии, 9-костная физика локонов и меню настроек в Esc.']
+    ]
+  }
+};
+
+function renderVersion(tab, animate) {
+  const data = changelog[tab.dataset.ver];
+  if (!data) return;
+  verTabs.forEach(other => {
+    other.setAttribute('aria-selected', String(other === tab));
+    other.tabIndex = other === tab ? 0 : -1;
+  });
+  verPanel.setAttribute('aria-labelledby', tab.id);
+  find('#ver-tag').textContent = data.tag;
+  find('#ver-title').textContent = data.title;
+  find('#ver-link').href = data.url;
+  const list = find('#ver-list');
+  list.textContent = '';
+  data.items.forEach(parts => {
+    const li = document.createElement('li');
+    const strong = document.createElement('strong');
+    strong.textContent = parts[0] + ' ';
+    li.appendChild(strong);
+    for (let i = 1; i < parts.length; i++) {
+      if (i % 2 === 0) {
+        const code = document.createElement('code');
+        code.textContent = parts[i];
+        li.appendChild(code);
+      } else {
+        li.appendChild(document.createTextNode(parts[i]));
+      }
+    }
+    list.appendChild(li);
+  });
+  if (animate && !reduceMotion.matches) {
+    verPanel.animate([{opacity: .5, transform: 'translateY(8px)'}, {opacity: 1, transform: 'none'}], {duration: 220});
+  }
+}
+
+if (verTabs.length) {
+  verTabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => renderVersion(tab, true));
+    tab.addEventListener('keydown', e => {
+      const dest = {ArrowLeft: (i + verTabs.length - 1) % verTabs.length, ArrowRight: (i + 1) % verTabs.length, Home: 0, End: verTabs.length - 1}[e.key];
+      if (dest === undefined) return;
+      e.preventDefault();
+      verTabs[dest].focus();
+      renderVersion(verTabs[dest], true);
+    });
+  });
+  renderVersion(verTabs[0], false);
+}
 demo.addEventListener('play', refreshToggle);
 demo.addEventListener('pause', refreshToggle);
 refreshToggle();

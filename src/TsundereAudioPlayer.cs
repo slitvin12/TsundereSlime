@@ -1184,14 +1184,11 @@ namespace TsundereSlime
 
         private static bool IsClipAlive(AudioClip clip)
         {
-            if (clip == null)
+            if (!TsundereMod.Alive(clip))
                 return false;
 
             try
             {
-                if (clip.WasCollected)
-                    return false;
-
                 return clip.samples > 0 && clip.length > 0.005f;
             }
             catch

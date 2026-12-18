@@ -1138,7 +1138,7 @@ namespace TsundereSlime
             bool runWorld = mode == "full";
 
             var report = new StringBuilder();
-            report.AppendLine($"# Tsundere Slime v4.2.0 TestAll Report (mode={mode})");
+            report.AppendLine($"# Tsundere Slime v4.2.1 TestAll Report (mode={mode})");
 
             int soundPass = 0, soundTotal = 0;
             int skitPass = 0, skitTotal = 0;

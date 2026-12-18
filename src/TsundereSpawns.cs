@@ -138,7 +138,7 @@ namespace TsundereSlime
             if (TsundereShowcase.IsActive) return;
 
             SlimeDefinition def = TsundereMod.SlimeDef;
-            if (def == null || def.WasCollected || def.prefab == null) return;
+            if (!TsundereMod.Alive(def) || def.prefab == null) return;
 
             PruneDeadHomes();
 
@@ -213,7 +213,7 @@ namespace TsundereSlime
             for (int i = 0; i < LoadedHomes.Count; i++)
             {
                 HomeSpawnerRecord h = LoadedHomes[i];
-                if (h == null || h.Spawner == null || h.Spawner.WasCollected) continue;
+                if (h == null || !TsundereMod.Alive(h.Spawner)) continue;
                 Transform tr = h.Spawner.transform;
                 Vector3 pos = tr != null ? tr.position : h.Position;
                 h.Position = pos;
@@ -298,7 +298,7 @@ namespace TsundereSlime
             for (int i = 0; i < LoadedHomes.Count; i++)
             {
                 HomeSpawnerRecord h = LoadedHomes[i];
-                if (h == null || h.Spawner == null || h.Spawner.WasCollected) continue;
+                if (h == null || !TsundereMod.Alive(h.Spawner)) continue;
                 GameObject go = h.Spawner.gameObject;
                 if (go == null) continue;
 
@@ -399,7 +399,7 @@ namespace TsundereSlime
 
         private static bool IsWildSlimeSpawner(DirectedActorSpawner spawner)
         {
-            if (spawner == null || spawner.WasCollected) return false;
+            if (!TsundereMod.Alive(spawner)) return false;
             return spawner.TryCast<DirectedSlimeSpawner>() != null &&
                    spawner.TryCast<DirectedAnimalSpawner>() == null;
         }
@@ -512,7 +512,7 @@ namespace TsundereSlime
 
         internal static void BeforeSpawnCheck(DirectedActorSpawner spawner)
         {
-            if (spawner == null || spawner.WasCollected) return;
+            if (!TsundereMod.Alive(spawner)) return;
 
             IntPtr ptr = spawner.Pointer;
             if (!TouchedSpawners.Contains(ptr))
@@ -551,7 +551,7 @@ namespace TsundereSlime
         private static int ApplyToSpawner(DirectedActorSpawner spawner, string sceneLower, bool isHome)
         {
             SlimeDefinition def = TsundereMod.SlimeDef;
-            if (def == null || def.WasCollected || def.prefab == null) return 0;
+            if (!TsundereMod.Alive(def) || def.prefab == null) return 0;
 
             float baseShare = Mathf.Clamp(BaseShare, 0f, 0.90f);
             if (baseShare <= 0.0001f) return 0;
@@ -617,12 +617,9 @@ namespace TsundereSlime
                 float clampedP = Mathf.Clamp(targetShare, 0.005f, 0.85f);
                 float weight = otherWeightSum * clampedP / Mathf.Max(0.12f, 1.0f - clampedP);
 
-                Il2CppReferenceArray<SlimeSet.Member> updated =
-                    new Il2CppReferenceArray<SlimeSet.Member>(members.Length + 1);
+                var updatedList = new List<SlimeSet.Member>(members.Length + 1);
                 for (int i = 0; i < members.Length; i++)
-                {
-                    updated[i] = members[i];
-                }
+                    updatedList.Add(members[i]);
 
                 SlimeSet.Member tsundereMember = new SlimeSet.Member
                 {
@@ -630,8 +627,8 @@ namespace TsundereSlime
                     IdentType = def,
                     Weight = weight
                 };
-                updated[members.Length] = tsundereMember;
-                c.Slimeset.Members = updated;
+                updatedList.Add(tsundereMember);
+                c.Slimeset.Members = Gc.Array(updatedList);
                 addedCount++;
             }
 
@@ -649,7 +646,7 @@ namespace TsundereSlime
                 for (int i = 0; i < allSpawners.Length; i++)
                 {
                     DirectedActorSpawner sp = allSpawners[i];
-                    if (sp == null || sp.WasCollected) continue;
+                    if (!TsundereMod.Alive(sp)) continue;
                     if (TouchedSpawners.Contains(sp.Pointer)) continue;
                     GameObject go = sp.gameObject;
                     if (go == null || !go.scene.IsValid() || !go.scene.isLoaded) continue;
@@ -664,7 +661,7 @@ namespace TsundereSlime
             for (int i = LoadedHomes.Count - 1; i >= 0; i--)
             {
                 HomeSpawnerRecord h = LoadedHomes[i];
-                if (h == null || h.Spawner == null || h.Spawner.WasCollected)
+                if (h == null || !TsundereMod.Alive(h.Spawner))
                 {
                     if (h != null) HomeSpawnerSet.Remove(h.SpawnerPtr);
                     LoadedHomes.RemoveAt(i);
@@ -685,7 +682,7 @@ namespace TsundereSlime
             for (int i = 0; i < LoadedHomes.Count; i++)
             {
                 HomeSpawnerRecord h = LoadedHomes[i];
-                if (h == null || h.Spawner == null || h.Spawner.WasCollected) continue;
+                if (h == null || !TsundereMod.Alive(h.Spawner)) continue;
 
                 GameObject spGo = h.Spawner.gameObject;
                 if (spGo == null || !spGo.activeInHierarchy) continue;

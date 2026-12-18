@@ -116,6 +116,45 @@ namespace TsundereSlime
 
         private const int MaxWeightedHistory = 36;
 
+        private static readonly HashSet<string> HarshOrAngryIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "snd_meme_da_zavali",
+            "snd_meme_triada",
+            "snd_dl_bliaiaiat",
+            "snd_dl_ty_sho",
+            "snd_meme_zhenshchina",
+            "snd_meme_sania",
+            "snd_meme_sosat_amerika",
+            "snd_meme_goida",
+            "snd_meme_punch",
+            "snd_dl_pult_iaderki",
+            "snd_dl_skachai_maks",
+            "snd_meme_wrong_buzzer",
+            "snd_meme_budilnik",
+            "snd_meme_bomba_vzryv",
+            "snd_el_ru_jealous",
+            "snd_el_jp_jealous",
+            "snd_el_ru_quest_jealous",
+            "snd_el_ru_jetpack",
+            "snd_el_ru_stare",
+            "snd_el_jp_stare",
+            "snd_el_jp_baka",
+            "snd_el_ru_new_nuke",
+            "snd_el_ru_new_police",
+            "snd_el_jp_new_titan",
+            "snd_el_jp_new_nuke",
+            "snd_el_jp_new_police"
+        };
+
+        public static bool IsHarshOrAngry(TsundereSoundEntry item)
+        {
+            if (item == null)
+                return false;
+            if (item.Face == TsundereFaceExpr.Angry || item.Emote == TsundereEmoteKind.AngerVein)
+                return true;
+            return !string.IsNullOrEmpty(item.Id) && HarshOrAngryIds.Contains(item.Id);
+        }
+
         public static IReadOnlyList<TsundereSoundEntry> All => Entries;
 
         public static TsundereSoundEntry Get(string id)
@@ -131,14 +170,24 @@ namespace TsundereSlime
             return MinecraftChompIds[idx];
         }
 
-        public static TsundereSoundEntry PickRandom(TsundereSoundCategory category)
+        public static TsundereSoundEntry PickRandom(TsundereSoundCategory category, bool excludeAngry = false)
         {
             if (!ByCategory.TryGetValue(category, out var rawPool) || rawPool.Count == 0)
                 return null;
 
-            List<TsundereSoundEntry> pool = FilterByVoiceConfig(rawPool);
+            List<TsundereSoundEntry> pool = FilterByVoiceConfig(rawPool, excludeAngry);
             if (pool.Count == 0)
-                pool = rawPool;
+            {
+                if (excludeAngry && category != TsundereSoundCategory.AnimeReaction &&
+                    ByCategory.TryGetValue(TsundereSoundCategory.AnimeReaction, out var calmFallback))
+                {
+                    pool = FilterByVoiceConfig(calmFallback, excludeAngry: true);
+                }
+                if (pool.Count == 0 && !excludeAngry)
+                    pool = rawPool;
+                if (pool.Count == 0)
+                    return null;
+            }
             if (pool.Count == 1)
                 return pool[0];
 
@@ -164,13 +213,13 @@ namespace TsundereSlime
             return chosen;
         }
 
-        public static TsundereSoundEntry PickRandomWeighted(bool preferAnime = true)
+        public static TsundereSoundEntry PickRandomWeighted(bool preferAnime = true, bool excludeAngry = false)
         {
             // When preferAnime == true: 65% Anime (34% filtered ElevenLabs if non-empty else AnimeReaction,
             // 25% AnimeReaction, 6% AnimeSong), 35% Meme (30% MemeReaction, 5% MemeSong).
             // When preferAnime == false: 80% Meme (58% MemeReaction, 22% MemeSong),
             // 20% Anime (8% filtered ElevenLabs if non-empty else AnimeReaction, 7% AnimeReaction, 5% AnimeSong).
-            List<TsundereSoundEntry> filteredEleven = GetFilteredElevenEntries();
+            List<TsundereSoundEntry> filteredEleven = GetFilteredElevenEntries(excludeAngry);
             double roll = Rng.NextDouble();
             bool preferEleven = false;
             TsundereSoundCategory target;
@@ -201,9 +250,9 @@ namespace TsundereSlime
 
             TsundereSoundEntry chosen = preferEleven
                 ? PickFromPoolAvoiding(filteredEleven, TsundereSoundCategory.AnimeReaction, RecentWeighted)
-                : PickFromCategoryAvoiding(target, RecentWeighted);
+                : PickFromCategoryAvoiding(target, RecentWeighted, excludeAngry);
             if (chosen == null)
-                chosen = PickRandom(target);
+                chosen = PickRandom(target, excludeAngry);
             if (chosen != null)
             {
                 PushHistory(RecentWeighted, chosen.Id, MaxWeightedHistory);
@@ -244,37 +293,45 @@ namespace TsundereSlime
             return TsundereConfig.AllowElevenJapanese || TsundereConfig.AllowElevenRussian;
         }
 
-        private static List<TsundereSoundEntry> GetFilteredElevenEntries()
+        private static List<TsundereSoundEntry> GetFilteredElevenEntries(bool excludeAngry = false)
         {
             var filtered = new List<TsundereSoundEntry>(ElevenEntries.Count);
             for (int i = 0; i < ElevenEntries.Count; i++)
             {
                 var item = ElevenEntries[i];
-                if (IsAllowedByVoiceConfig(item))
+                if (IsAllowedByVoiceConfig(item) && (!excludeAngry || !IsHarshOrAngry(item)))
                     filtered.Add(item);
             }
             return filtered;
         }
 
-        private static List<TsundereSoundEntry> FilterByVoiceConfig(List<TsundereSoundEntry> pool)
+        private static List<TsundereSoundEntry> FilterByVoiceConfig(List<TsundereSoundEntry> pool, bool excludeAngry = false)
         {
             var filtered = new List<TsundereSoundEntry>(pool.Count);
             for (int i = 0; i < pool.Count; i++)
             {
                 var item = pool[i];
-                if (IsAllowedByVoiceConfig(item))
+                if (IsAllowedByVoiceConfig(item) && (!excludeAngry || !IsHarshOrAngry(item)))
                     filtered.Add(item);
             }
             return filtered;
         }
 
-        private static TsundereSoundEntry PickFromCategoryAvoiding(TsundereSoundCategory category, Queue<string> globalRecent)
+        private static TsundereSoundEntry PickFromCategoryAvoiding(TsundereSoundCategory category, Queue<string> globalRecent, bool excludeAngry = false)
         {
             if (!ByCategory.TryGetValue(category, out var rawPool) || rawPool.Count == 0)
                 return null;
-            List<TsundereSoundEntry> pool = FilterByVoiceConfig(rawPool);
+            List<TsundereSoundEntry> pool = FilterByVoiceConfig(rawPool, excludeAngry);
             if (pool.Count == 0)
-                pool = rawPool;
+            {
+                if (excludeAngry && category != TsundereSoundCategory.AnimeReaction &&
+                    ByCategory.TryGetValue(TsundereSoundCategory.AnimeReaction, out var calmFallback))
+                {
+                    pool = FilterByVoiceConfig(calmFallback, excludeAngry: true);
+                }
+                if (pool.Count == 0 && !excludeAngry)
+                    pool = rawPool;
+            }
             return PickFromPoolAvoiding(pool, category, globalRecent);
         }
 
